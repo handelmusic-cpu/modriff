@@ -301,9 +301,13 @@ and producer edits are each 24 seconds at 1080 × 1920. The folder includes temp
 music previews, silent masters, posters, a review gallery and a 124 BPM soundtrack
 cue sheet. See its README for the capture build and verification.
 
+**iPhone Duo upload set** ([screenshots/duo-v2.4/](app-store/screenshots/duo-v2.4/)) has five 1398 × 2034
+opaque PNGs of the outer display from v2.4 (iOS source `f0e385549`). The order is Live, Studio drums, Song builder,
+Stage, and Mix. They are placed in the English (U.S.) iPhone Duo screenshot group. Apple also accepts 2007 × 2853
+for the inner display in portrait. Keep the older captures below as layout references.
+
 The Duo draws its clock and status pill down the right edge and reports a right inset of 84pt (measured in the simulator:
-top 0, right 84, bottom 34, left 0). 1398 x 2034 is not one of the sizes App Store Connect lists, so the Duo set is a
-reference for checking the layout, not an upload. The splash ignored the inset and the wordmark ran under the pill; fixed
+top 0, right 84, bottom 34, left 0). The old Duo set predates the current layout. The splash ignored the inset and the wordmark ran under the pill; fixed
 in 6.9.2a, and `iphone-duo-01-splash` is the fixed splash. The other four are taken at 6.9.2a: Live, Studio, Song and Sound
 all keep clear of the pill, because the page pads the body by the side insets. What they do show, left alone for now:
 the column is only about 380pt wide, so the Live Chords voice picker is squeezed to a "V" and the Song title is cut off,
