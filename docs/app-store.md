@@ -293,7 +293,14 @@ Profile: Handel.modRiff` embedded and the sandbox entitlements present. The Mac 
 same app record as iOS. The Mac sandbox purchase and restore flow still need device verification. Audio and bounce
 saving work on the Mac (owner-tested).
 
-The current **iPhone app previews** are the three `store-*.mp4` files in `docs/app-store/previews/layout-overhaul/`: Live and Mix, landscape instruments, then Song and learning. They were retaken from the native Simulator for 1.9.4a–1.9.4c; the instruments film shows the larger two-row Studio selector and Aux, and Mix has Mixer and Voices only. Each is 27.1 seconds at constant 30 fps, H.264 High Level 4.0 and stereo AAC; portrait is 886 × 1920 and landscape 1920 × 886. The README lists coverage and rebuild commands, and `verification.json` records decoding, frame counts, loudness, true peak and hashes. Not uploaded or processed by App Store Connect; not heard on a physical iPhone. iPad and Mac need their own footage. `previews/feature-series/`, `high-impact/` and `2026-11-13/` retain the earlier films and their original editable sources; do not upload those earlier selections for this layout.
+The current **iPhone app previews** are the three `store-*.mp4` files in `docs/app-store/previews/layout-overhaul/`: Live and Mix, landscape instruments, then Song and learning. They were retaken from the native Simulator for 1.9.4a–1.9.4c; the instruments film shows the larger two-row Studio selector and Aux, and Mix has Mixer and Voices only. Each is 27.1 seconds at constant 30 fps, H.264 High Level 4.0 and stereo AAC; portrait is 886 × 1920 and landscape 1920 × 886. The README lists coverage and rebuild commands, and `verification.json` records decoding, frame counts, loudness, true peak and hashes. The three are placed in the English (U.S.) iPhone large-display group in App Store Connect. `previews/feature-series/`, `high-impact/` and `2026-11-13/` retain the earlier films and their original editable sources; do not upload those earlier selections for this layout.
+
+The **iPad and Mac app previews** ([previews/ipad-mac-v2.4/](app-store/previews/ipad-mac-v2.4/)) show the
+same original “After Hours” session in v2.4. The iPad 13-inch Simulator shows Live, Studio Drums, Bass,
+mõdSynth, and Stage at 1200 × 1600. The Mac Catalyst window adds Mix at 1920 × 1080. The soundtrack is
+the arrangement rendered separately through modRiff’s Web Audio mix. Both films decode in full at 27 seconds,
+30 fps, H.264 High Level 4.0, and stereo AAC. Both are placed in the English (U.S.) drafts in App Store Connect.
+The verification files record the capture states, levels, and hashes.
 
 The six **social audience ads** in `previews/audience-series/` were recut from native
 iPhone Simulator footage of v1.9.9.9.6. The jazz, groovebox, piano, guitar, wind/brass
