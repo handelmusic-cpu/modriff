@@ -259,13 +259,14 @@ listing subtitle, “Make Music Without Limits.”
 ## Screenshots
 
 The upload set is `docs/app-store/screenshots/v7.1-captioned/` (the `iphone-6.9in-` and `ipad-13in-` files: 1320 x 2868 and
-2064 x 2752, opaque; five shots each, in this order: Live, Studio, mõdSynth, Song, Stage, each with a caption over a framed screenshot).
-The Studio shot was refreshed from v2.4 on both devices and shows the current Drums module picker and pattern. The other raw shots were retaken for the layout overhaul from build 1.9.2 in the iOS Simulator (iPhone 18 Pro Max, iPad Pro 13-inch (M5)), status bar
-9:41, every pack open, the app playing a random song. The tabs read Live, Studio, Song, Mix, and the shots show what the overhaul
-made: Live's two rows of four split pads and tall keys, Studio's strip and pick row with a drum groove, the mõdSynth editor with the
-wavetable view, the Song builder and the chord chart. `raw/` holds the plain captures; `build.sh` regenerates the captioned files
-from them (it needs Chrome and `sips`). Everything under `v6.9.9.9.9.9.9.9a/`, `6.9in-`, `13in-`, `v6.9.2/` shows retired tab names
-or older layouts and is history only: do not upload it. `v6.9.6/` is the Duo layout reference. The owner-approved synth caption is "Shape your sound with a real synth". `layout-followthrough-verification.json` records the refreshed stills and dimensions. `bash build.sh studio` or `bash build.sh sound` rebuilds only that pair; no argument rebuilds all five pairs.
+2064 x 2752, opaque; five shots each, in this order: Live, Studio, mõdSynth, Song Build and guitar chord chart, each with a caption over a framed screenshot).
+Live, Song Build and the guitar chord chart were captured from v2.5 on both devices. Live shows the Solo strip,
+Song shows the Build picker and the “After Hours” timeline, and the chart shows the note names inside the guitar
+diagrams. The Studio shot is from v2.4 and shows the Drums module picker and pattern. The mõdSynth still shows
+the wavetable editor. The captures use the iPhone 18 Pro Max and iPad Pro 13-inch (M5) simulators at 9:41.
+`raw/` holds the plain captures, and `build.sh` regenerates the captioned files. Pass a scene name to rebuild
+just one iPhone and iPad pair. `layout-followthrough-verification.json` records the capture states, dimensions and
+hashes. The synth caption is “Shape your sound with a real synth.” The older sets are layout references.
 
 How to redo them: build the Simulator app with the optimiser on and the debug switch kept (a plain Debug build runs
 the C++ engine at -O0 and stalls the page; a Release build has no `__modDebug`, so no unlock switch):
