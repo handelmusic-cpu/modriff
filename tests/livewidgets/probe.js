@@ -44,7 +44,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   // ── The standard layout has no rolls (6.9.9.9.3), for a free install and for an owner
   await boot('free');
   const std = await page.evaluate(() => [...document.querySelectorAll('#lv-slots > .lv-slot')].map(s => s.dataset.mod));
-  check(std.join() === 'chords,melody,styles,pads,fx,rec,endings', 'the standard Live layout has no drum, aux, bass or melody rolls (and the Record widget above Endings)', std.join());
+  check(std.join() === 'chords,forms,melody,styles,pads,fx,rec,endings', 'the standard Live layout has no drum, aux, bass or melody rolls (Chord Forms under Chords, the Record widget above Endings)', std.join());
 
   // ── Free, with the rolls added (a layout somebody saved)
   await boot('free', ['chords', 'melody', 'styles', 'pads', 'fx', 'bass', 'melseq', 'drums', 'aux', 'endings']);
