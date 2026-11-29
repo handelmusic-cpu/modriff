@@ -46,11 +46,11 @@ const root = path.resolve(__dirname, web ? '../../dist-web/play' : '../../dist')
   await page.evaluate(()=>setViewMode('advanced'));
   assert.equal(await page.locator('#lv-slots .lv-slot').count(),0);
   await page.evaluate(()=>setViewMode('basic'));
-  assert.equal(await page.locator('#lv-slots .lv-slot').count(),7);
+  assert.equal(await page.locator('#lv-slots .lv-slot').count(),8);
   assert.equal(await page.locator('#pf-chords-panel').count(),1);
   await page.evaluate(()=>document.querySelector('.mac-live-lane').scrollTop=0);
   await page.locator('#chords-diatonic .btn-tri').first().click();
-  console.log('ok desktop: 2 lanes; band stays put with chord editor open; independent scroll; 7 widgets survive Studio round trip; chord click');
+  console.log('ok desktop: 2 lanes; band stays put with chord editor open; independent scroll; 8 widgets survive Studio round trip; chord click');
   for(const width of [1000,1280,1920,820]) {
    await page.setViewportSize({width,height:810}); m=await measure(); assert(!m.pageOverflow,`horizontal overflow at ${width}`);
    if(width>=1000) assert(m.lanes.every(l=>l.bottom<=m.transport.y+1));
@@ -61,7 +61,7 @@ const root = path.resolve(__dirname, web ? '../../dist-web/play' : '../../dist')
   await phone.goto(`http://127.0.0.1:${server.address().port}`);
   await phone.locator('.unlock-btn').first().click();
   assert.equal(await phone.locator('.mac-live-lane').count(),0);
-  assert.equal(await phone.locator('#lv-slots > .lv-slot').count(),7);
+  assert.equal(await phone.locator('#lv-slots > .lv-slot').count(),8);
   assert(await phone.locator('#lv-slots').evaluate(e=>e.offsetWidth<=390));
   console.log('ok resize: 820, 1000, 1280, 1920px; iPhone keeps the original single column');
  } finally { await browser.close(); server.close(); }

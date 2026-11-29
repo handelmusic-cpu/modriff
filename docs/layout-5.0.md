@@ -69,9 +69,9 @@ rhythm exists only on Play, so Studio has nothing for the chord part.
      velocity, Euclidean fill). Record, Resample and Library stay in the transport
      sheet. The same rule holds for Drums (groove and kit, layers, Aux), Bass,
      Melody and Arp.
-   - **Live keeps all of its widgets** (`LV_STD`): Chords, Melody, Styles, Sampler,
-     mõdFX, the Drum, Aux, Bass and Melody grids (the last two with their Generate,
-     Arrange and Play in controls) and Endings, in that order, still reordered and
+   - **Live keeps all of its widgets** (`LV_STD`): Chords, Chord Forms (2.6), Melody, Styles, Sampler,
+     mõdFX, Record and Endings, in that order (the Drum, Aux, Bass and Melody grids are
+     one tap away under Add / reorder widgets), still reordered and
      chosen with Add / reorder widgets (`liveLayout`, a Studio Pack feature, not
      changed here). A Studio part page is that widget's real element at full size,
      moved and not copied, as the Live widgets are moved in from Accomp today.

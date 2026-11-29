@@ -33,9 +33,9 @@ const L = require('./lib.js');
 
     const hd = await page.evaluate(() => [].slice.call(document.querySelectorAll('#lv-slots .lv-slot')).map(s => { const b = s.querySelectorAll('.lv-cb'); const r = b[0] ? b[0].getBoundingClientRect() : { width: 0, height: 0 };
       return { m: s.dataset.mod, dots: b.length, w: Math.round(r.width), h: Math.round(r.height), more: !!s.querySelector('.lv-more'), xt: !!s.querySelector('.lv-xt') }; }));
-    R.check(hd.length === 7 && hd.every(x => x.dots === 1 && x.w >= 44 && x.h >= 44 && !x.more && !x.xt), vp + ': each of the seven widgets has one three-dot button of at least 44 pt and no old fold caret', JSON.stringify(hd.filter(x => !(x.dots === 1 && x.w >= 44 && x.h >= 44 && !x.more && !x.xt))));
+    R.check(hd.length === 8 && hd.every(x => x.dots === 1 && x.w >= 44 && x.h >= 44 && !x.more && !x.xt), vp + ': each of the eight widgets (Chord Forms is one since 2.6) has one three-dot button of at least 44 pt and no old fold caret', JSON.stringify(hd.filter(x => !(x.dots === 1 && x.w >= 44 && x.h >= 44 && !x.more && !x.xt))));
     const qt = await page.evaluate(() => [].slice.call(document.querySelectorAll('#lv-slots .lv-slot')).map(s => { const b = s.querySelector('.lv-qt'), r = b ? b.getBoundingClientRect() : { width: 0, height: 0 }; return { m: s.dataset.mod, has: !!b, w: Math.round(r.width), h: Math.round(r.height) }; }));
-    R.check(qt.every(x => ['chords', 'melody', 'pads', 'fx'].indexOf(x.m) >= 0 ? (x.has && x.w >= 44 && x.h >= 44) : !x.has), vp + ': Chords, Solo, Sampler and mõdFX have a caret of at least 44 pt; Styles, Record and Endings (nothing more to show) have none', JSON.stringify(qt));
+    R.check(qt.every(x => ['chords', 'melody', 'pads', 'fx'].indexOf(x.m) >= 0 ? (x.has && x.w >= 44 && x.h >= 44) : !x.has), vp + ': Chords, Solo, Sampler and mõdFX have a caret of at least 44 pt; Chord Forms, Styles, Record and Endings (nothing more to show) have none', JSON.stringify(qt));
 
     // The caret panel, under the instrument.
     for (const m of ['chords', 'melody', 'pads', 'fx']) {
@@ -88,7 +88,7 @@ const L = require('./lib.js');
 
     // Every widget's sheet.
     const sel = { chords: '#cr-bar', melody: '#touchmod-bar', pads: '#ps-panel .ps-row', fx: '.fx-axes' };
-    for (const m of ['chords', 'melody', 'styles', 'pads', 'fx', 'rec', 'endings']) {
+    for (const m of ['chords', 'forms', 'melody', 'styles', 'pads', 'fx', 'rec', 'endings']) {
       const y0 = await page.evaluate(() => document.getElementById('page-perform').scrollTop);
       await page.evaluate(k => document.querySelector('#lv-slots .lv-slot[data-mod=' + k + '] .lv-cb').click(), m); await page.waitForTimeout(450);
       const o = await page.evaluate(({ k, s }) => {
@@ -119,7 +119,7 @@ const L = require('./lib.js');
       await page.evaluate(() => document.querySelector('#lv-slots .lv-slot[data-mod=melody] .lv-cb').click()); await page.waitForTimeout(400);
       await page.evaluate(() => [].slice.call(document.querySelectorAll('.lv-arr-b')).filter(b => b.textContent === 'Move up')[0].click()); await page.waitForTimeout(500);
       const mv = await page.evaluate(() => ({ slots: LV.slots.join(), open: !!document.querySelector('.lv-sheet') }));
-      R.check(mv.slots.indexOf('melody,chords') === 0 && !mv.open, 'with the pack, Move up moves the widget and the sheet closes', JSON.stringify(mv));
+      R.check(mv.slots.indexOf('chords,melody,forms') === 0 && !mv.open, 'with the pack, Move up moves the widget and the sheet closes', JSON.stringify(mv));
       await page.evaluate(() => lvSet(LV_STD));
       await page.evaluate(() => document.querySelector('#lv-slots .lv-slot[data-mod=chords] .lv-cb').click()); await page.waitForTimeout(300);
       await page.evaluate(() => [].slice.call(document.querySelectorAll('.lv-arr-b')).filter(b => /^Swap/.test(b.textContent))[0].click()); await page.waitForTimeout(200);
