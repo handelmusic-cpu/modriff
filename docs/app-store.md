@@ -178,7 +178,7 @@ The App Privacy answer stays Data Not Collected. The site's iPhone Duo shots in 
 
 App Store Connect app ID `6828620379` covers iOS and macOS. The release candidates are the v2.6 builds the
 owner uploaded on November 28, 2026 (iOS `1.0 (261128.2206)`, macOS `1.0 (261128.2207)`, source `e78132f0c`);
-Apple's processing of them is not yet confirmed here. Check the outstanding messages for
+the owner reported them ready for internal testing in TestFlight the same day. Check the outstanding messages for
 [iOS](https://appstoreconnect.apple.com/apps/6828620379/appstore/reviewsubmissions/details/a57b9ead-b8b5-488c-99e3-6ecbe4aec323) and
 [macOS](https://appstoreconnect.apple.com/apps/6828620379/appstore/reviewsubmissions/details/da1e7fd7-fddc-4e38-8986-6a36efb5bc57)
 before resubmitting. TestFlight availability and App Review approval are separate steps.
