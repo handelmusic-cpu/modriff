@@ -39,7 +39,15 @@ try{
   c.toggle('studio-wide', big || duo);
   // Bass and Melody drop their tabs only on the big window: the Duo is 669 pt tall, the roll alone fills it, and Sound and Timing
   // beneath it made the page 1170 pt where each tab was one screen.
-  c.toggle('studio-wide-bm', big); };
+  c.toggle('studio-wide-bm', big);
+  // rail-wide: the open Duo's frame (the "wide Duo" block in the CSS): tabs and parts down a left rail, the transport across the
+  // top. A Mac or desktop browser window on its side gets the same frame: at the bottom the transport and the five switches were
+  // a strip 1000 px wide centred in the window's floor, with the tabs in another under it, and the page lost 200 px of height
+  // to them. rail-desk keeps Live whole there (its own two lanes), where the Duo puts the part's Studio page beside it.
+  // Over 520 tall: at 520 and under the CSS folds the bottom rows for a phone on its side, and the two frames fought.
+  var desk = big && (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) > 520, was = c.contains('rail-wide');
+  c.toggle('rail-wide', duo || desk); c.toggle('rail-desk', desk && !duo);
+  if(was !== (duo || desk)) try{ window.dispatchEvent(new Event('mod-rail-change')); }catch(e){} };
  _sw(); window.addEventListener('resize', _sw);
 }catch(e){}
 // ── Follow the iOS text size ────────────────────────────────────────────
@@ -9867,48 +9875,49 @@ body:not(.mode-basic) .ch-xhid { display:none !important; }
    Live and the Accomp page are separate pages in the DOM, so showing both at once is only a matter of not hiding the
    second; nothing is copied. (Live's own Bass and Melody roll widgets borrow the Accomp grids while they are on, and
    a grid cannot be in two places: with one of those widgets on, that part's page here is the part without its grid.)
-   800 to 1100 wide keeps an iPad and a phone on its side out of it. */
-@media (orientation:landscape) and (min-width:800px) and (max-width:1100px) and (min-height:560px) and (max-height:759px) {
- :root { --wide:1; --wr:96px; --wt:calc(env(safe-area-inset-top, 0px) + 56px); }
- /* the rail's own ground, full height, so the parts under the tabs sit on it */
- body::before { content:''; position:fixed; left:0; top:0; bottom:0; width:var(--wr); background:#07080f; border-right:1px solid var(--border2); z-index:517; }
- body { padding-left:var(--wr); padding-right:env(safe-area-inset-right, 0px); padding-top:calc(var(--wt) + var(--dockh, 0px)); padding-bottom:calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
- .tab-page { padding-bottom:12px; }
- /* tabs: a column at the top of the rail */
- .tab-bar { top:0; bottom:auto; left:0; right:auto; width:var(--wr); box-sizing:border-box; display:flex; flex-direction:column; align-items:stretch;
-  padding:calc(env(safe-area-inset-top, 0px) + 4px) 4px 0 4px; background:none; border:0; box-shadow:none; z-index:522; }
- .tab-bar .tab-btn, .tab-bar .tab-more { flex:none; width:100%; min-height:52px; box-shadow:none !important; }
- .tab-bar .tab-led { display:none; }
- /* the parts: a column at the foot of the rail, outside the perf bar's box (it is display:contents here) */
- .perf-bar { display:contents; }
- .ft-parts, .ft-pcol { display:contents; }
- body .perf-bar .ft-parts { display:flex; position:fixed; left:4px; bottom:calc(env(safe-area-inset-bottom, 0px) + 6px); width:calc(var(--wr) - 8px); max-width:none;
-  flex-direction:column; gap:3px; z-index:522; }
- body .perf-bar .ft-parts > .ft-btn.arp, body .perf-bar .ft-pcol > .ft-btn.arp { width:100%; max-width:none; min-height:44px; flex:none; }
- body .perf-bar .ft-pcol { display:contents; }
- /* the transport: one row across the top */
- body .perf-bar .ft-top { position:fixed; top:env(safe-area-inset-top, 0px); left:var(--wr); right:0; width:auto; max-width:none; height:56px; box-sizing:border-box;
-  padding:0 calc(env(safe-area-inset-right, 0px) + 12px) 0 12px; background:#07080f; border-bottom:1px solid var(--border2); z-index:522; align-items:center;
-  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
- body .perf-bar .ft-top-l > .ft-key { flex:0 1 270px; }
- body .perf-bar .ft-top-r { justify-content:flex-end; padding-left:0 !important; }
- body.rate-by-play .perf-bar .ft-top-r > .ft-rec-ring { margin-left:0; margin-right:0; }
- body .perf-bar .ft-top-r > .ft-song-grp { margin-left:auto; max-width:none; }
- /* the arp rate chip sits just right of Play: Play is the middle column of the bar */
- body .perf-bar .ft-pcol > .ft-rate { position:fixed; transform:none; top:calc(env(safe-area-inset-top, 0px) + 6px); height:44px; z-index:523;
-  left:calc((100vw + var(--wr) - env(safe-area-inset-right, 0px)) / 2 + 40px); }
- body .perf-bar #ft-beat-dots { position:fixed; left:var(--wr); right:env(safe-area-inset-right, 0px); top:calc(env(safe-area-inset-top, 0px) + 53px); height:3px; width:auto; margin:0; z-index:523; }
- /* Live: the page, and the Studio page of a part beside it */
- body.mode-basic #page-perform.active { position:fixed; top:var(--wt); bottom:0; left:var(--wr); width:calc((100vw - var(--wr)) / 2); }
- body.mode-basic:has(#page-perform.active) #page-accomp { display:flex; position:fixed; top:calc(var(--wt) + 52px); bottom:0; right:0; width:calc((100vw - var(--wr)) / 2);
-  border-left:1px solid var(--border2); }
- /* the Part row (Drums, Bass, Melody, Arp) is the dock, over the part's page */
- body.mode-basic:has(#page-perform.active) .subnav-dock { display:flex !important; position:fixed; top:var(--wt); bottom:auto; left:calc(var(--wr) + (100vw - var(--wr)) / 2); right:0; height:52px; box-sizing:border-box; padding-right:env(safe-area-inset-right, 0px);
-  z-index:520; box-shadow:none; background:#07080f; border-left:1px solid var(--border2); }
- body.mode-basic:has(#page-perform.active) #bm-subnav[hidden] { display:flex !important; }
- /* Studio, Song, Sound: one page, as wide as the screen; the sub-tab row is the header */
- body:not(.mode-basic) .subnav-dock { position:fixed; top:var(--wt); bottom:auto; left:var(--wr); right:0; z-index:520; box-shadow:none; box-sizing:border-box; padding-right:env(safe-area-inset-right, 0px); }
-}
+   800 to 1100 wide keeps an iPad and a phone on its side out of it. The head script sets html.rail-wide from that query,
+   and for a Mac or desktop browser window 1000+ wide and on its side (rail-desk, where Live stays one page). */
+html.rail-wide { --wide:1; --wr:96px; --wt:calc(env(safe-area-inset-top, 0px) + 56px); }
+/* the rail's own ground, full height, so the parts under the tabs sit on it */
+html.rail-wide body::before { content:''; position:fixed; left:0; top:0; bottom:0; width:var(--wr); background:#07080f; border-right:1px solid var(--border2); z-index:517; }
+html.rail-wide body { padding-left:var(--wr); padding-right:env(safe-area-inset-right, 0px); padding-top:calc(var(--wt) + var(--dockh, 0px)); padding-bottom:calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
+html.rail-wide .tab-page { padding-bottom:12px; }
+/* tabs: a column at the top of the rail */
+html.rail-wide .tab-bar { top:0; bottom:auto; left:0; right:auto; width:var(--wr); box-sizing:border-box; display:flex; flex-direction:column; align-items:stretch;
+ padding:calc(env(safe-area-inset-top, 0px) + 4px) 4px 0 4px; background:none; border:0; box-shadow:none; z-index:522; }
+html.rail-wide .tab-bar .tab-btn, html.rail-wide .tab-bar .tab-more { flex:none; width:100%; min-height:52px; box-shadow:none !important; }
+html.rail-wide .tab-bar .tab-led { display:none; }
+/* the parts: a column at the foot of the rail, outside the perf bar's box (it is display:contents here) */
+html.rail-wide .perf-bar { display:contents; }
+html.rail-wide .ft-parts, html.rail-wide .ft-pcol { display:contents; }
+html.rail-wide body .perf-bar .ft-parts { display:flex; position:fixed; left:4px; bottom:calc(env(safe-area-inset-bottom, 0px) + 6px); width:calc(var(--wr) - 8px); max-width:none;
+ flex-direction:column; gap:3px; z-index:522; }
+html.rail-wide body .perf-bar .ft-parts > .ft-btn.arp, html.rail-wide body .perf-bar .ft-pcol > .ft-btn.arp { width:100%; max-width:none; min-height:44px; flex:none; }
+html.rail-wide body .perf-bar .ft-pcol { display:contents; }
+/* the transport: one row across the top */
+html.rail-wide body .perf-bar .ft-top { position:fixed; top:env(safe-area-inset-top, 0px); left:var(--wr); right:0; width:auto; max-width:none; height:56px; box-sizing:border-box;
+ padding:0 calc(env(safe-area-inset-right, 0px) + 12px) 0 12px; background:#07080f; border-bottom:1px solid var(--border2); z-index:522; align-items:center;
+ grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+/* the desktop footer's 1000 px cap (the Mac Live block) outranks the row above and stopped the bar short of a wide window */
+html.rail-wide body.mode-basic .perf-bar :is(.ft-top, .ft-parts) { max-width:none; }
+html.rail-wide body .perf-bar .ft-top-l > .ft-key { flex:0 1 270px; }
+html.rail-wide body .perf-bar .ft-top-r { justify-content:flex-end; padding-left:0 !important; }
+html.rail-wide body.rate-by-play .perf-bar .ft-top-r > .ft-rec-ring { margin-left:0; margin-right:0; }
+html.rail-wide body .perf-bar .ft-top-r > .ft-song-grp { margin-left:auto; max-width:none; }
+/* the arp rate chip sits just right of Play: Play is the middle column of the bar */
+html.rail-wide body .perf-bar .ft-pcol > .ft-rate { position:fixed; transform:none; top:calc(env(safe-area-inset-top, 0px) + 6px); height:44px; z-index:523;
+ left:calc((100vw + var(--wr) - env(safe-area-inset-right, 0px)) / 2 + 40px); }
+html.rail-wide body .perf-bar #ft-beat-dots { position:fixed; left:var(--wr); right:env(safe-area-inset-right, 0px); top:calc(env(safe-area-inset-top, 0px) + 53px); height:3px; width:auto; margin:0; z-index:523; }
+/* Live: the page, and the Studio page of a part beside it */
+html.rail-wide:not(.rail-desk) body.mode-basic #page-perform.active { position:fixed; top:var(--wt); bottom:0; left:var(--wr); width:calc((100vw - var(--wr)) / 2); }
+html.rail-wide:not(.rail-desk) body.mode-basic:has(#page-perform.active) #page-accomp { display:flex; position:fixed; top:calc(var(--wt) + 52px); bottom:0; right:0; width:calc((100vw - var(--wr)) / 2);
+ border-left:1px solid var(--border2); }
+/* the Part row (Drums, Bass, Melody, Arp) is the dock, over the part's page */
+html.rail-wide:not(.rail-desk) body.mode-basic:has(#page-perform.active) .subnav-dock { display:flex !important; position:fixed; top:var(--wt); bottom:auto; left:calc(var(--wr) + (100vw - var(--wr)) / 2); right:0; height:52px; box-sizing:border-box; padding-right:env(safe-area-inset-right, 0px);
+ z-index:520; box-shadow:none; background:#07080f; border-left:1px solid var(--border2); }
+html.rail-wide:not(.rail-desk) body.mode-basic:has(#page-perform.active) #bm-subnav[hidden] { display:flex !important; }
+/* Studio, Song, Sound: one page, as wide as the screen; the sub-tab row is the header */
+html.rail-wide body:not(.mode-basic) .subnav-dock { position:fixed; top:var(--wt); bottom:auto; left:var(--wr); right:0; z-index:520; box-shadow:none; box-sizing:border-box; padding-right:env(safe-area-inset-right, 0px); }
 
 /* ── Studio page kit: nothing under 44 pt (1.9.1) ───────────────────────────────────────────────────────────────────
    Measured by tests/layout/baseline.probe.js: every control on a Studio page is at least 44 pt on both sides, except the grid
@@ -10526,7 +10535,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.6</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.7</span></div>
  </div>
 </div>
 
@@ -12008,7 +12017,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.6</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.7</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13222,7 +13231,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.6';
+const MODRIFF_VERSION = '2.7';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -50935,7 +50944,8 @@ function studioShow(k){
 // row (bm-subnav, docked) is the selector, so the page opens beside Live and the view and the tab stay as they are.
 function _wideLive(){
  return document.body.classList.contains('mode-basic') && _activePageId()==='perform'
-  && getComputedStyle(document.documentElement).getPropertyValue('--wide').trim() !== '';
+  && getComputedStyle(document.documentElement).getPropertyValue('--wide').trim() !== ''
+  && !document.documentElement.classList.contains('rail-desk');
 }
 function focusDrumLayer(f){ if(typeof window._sqSetFocus==='function') window._sqSetFocus(f); }
 // What other places (Find, the tour, a strip's own Studio link) call to land on a part's page. A part is a bottom-row key.
@@ -74839,9 +74849,9 @@ function _ftMoreOutsideClick(e){
   // watch changing size at once. The wide layout also shows the part's page beside Live, whose rolls were measured while it
   // was hidden, so they are measured again.
   try{
-   var _wq = matchMedia('(orientation:landscape) and (min-width:800px) and (max-width:1100px) and (min-height:560px) and (max-height:759px)');
+   // The head script switches html.rail-wide on resize and says so with this event (a desktop window crossing 1000 px too).
    var _wqChange = function(){ sync(); setTimeout(function(){ try{ if(typeof setAccompMode==='function') setAccompMode(accompMode); if(typeof prRelayoutAll==='function') prRelayoutAll(); }catch(e){} }, 60); };
-   if(_wq.addEventListener) _wq.addEventListener('change', _wqChange); else if(_wq.addListener) _wq.addListener(_wqChange);
+   window.addEventListener('mod-rail-change', _wqChange);
   }catch(e){}
   if(typeof ResizeObserver !== 'undefined'){
     var ro = new ResizeObserver(sync);
