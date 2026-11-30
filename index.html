@@ -48,7 +48,12 @@ try{
   // the CSS folds the bottom rows for a phone on its side, which fought this frame).
   var desk = big && (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) >= 640, was = c.contains('rail-wide');
   c.toggle('rail-wide', duo || desk); c.toggle('rail-desk', desk && !duo);
-  if(was !== (duo || desk)) try{ window.dispatchEvent(new Event('mod-rail-change')); }catch(e){} };
+  // rail-phone: a phone on its side (the CSS's "two rails" block): the tabs and Play down the left, the key, tempo and
+  // parts down the right, the page between them at full height. The same query as the older phone-on-its-side rules.
+  var ph = false, wasPh = c.contains('rail-phone');
+  try{ ph = !duo && !desk && matchMedia('(orientation:landscape) and (max-height:520px)').matches; }catch(e){}
+  c.toggle('rail-phone', ph);
+  if(was !== (duo || desk) || wasPh !== ph) try{ window.dispatchEvent(new Event('mod-rail-change')); }catch(e){} };
  _sw(); window.addEventListener('resize', _sw);
 }catch(e){}
 // ── Follow the iOS text size ────────────────────────────────────────────
@@ -9979,6 +9984,78 @@ html.rail-desk body .perf-bar .ft-song-grp > #ft-song-btn { flex:1 1 0; min-widt
 html.rail-desk body .perf-bar #ft-beat-dots { left:calc(var(--wr) - 4px); right:auto; top:8px; bottom:8px; width:3px; height:auto; flex-direction:column; }
 html.rail-desk body .perf-bar #ft-beat-dots .beat-dot { width:3px; height:auto; flex:1 1 0; }
 
+/* ── A phone on its side: two rails, the page between them at full height (2.8.1) ──
+   Sideways an iPhone is about 850 x 390 pt: short of height, long on width. The tab row and the transport were two rows on
+   the floor, a quarter of the height, over a page as wide as the screen. Here they are two rails down the sides instead:
+   the tabs, Play and Record on the left (Play and Record at the foot, under the thumb), the key caret, the tempo and the
+   part switches on the right. Each rail reaches 8 pt into the side the notch and the corners already leave empty (the
+   safe-area inset), so the controls stay clear of the sensor housing but the rail costs less of the page. Everything is
+   44 pt. The right rail is two columns: one column of 44 pt rows did not hold the parts, the rate and a song's ‹ Song ›
+   in 390 pt. The head script sets html.rail-phone from the same query the old phone-on-its-side rules use. */
+html.rail-phone { --wide:1; --sl:max(0px, calc(env(safe-area-inset-left, 0px) - 8px)); --sr:max(0px, calc(env(safe-area-inset-right, 0px) - 8px));
+ --wl:calc(var(--sl) + 72px); --wrr:calc(var(--sr) + 120px); }
+/* the page runs to the bottom edge and scrolls its last 12 pt clear of the home indicator: a margin and the body's
+   padding left 43 pt of dead floor on a 390 pt screen */
+html.rail-phone body { padding-left:var(--wl); padding-right:var(--wrr); padding-top:calc(env(safe-area-inset-top, 0px) + var(--dockh, 0px));
+ padding-bottom:0 !important; }
+html.rail-phone body::before { content:''; position:fixed; left:0; top:0; bottom:0; width:var(--wl); background:#07080f; border-right:1px solid var(--border2); z-index:517; }
+html.rail-phone .tab-page { margin-bottom:0; padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
+/* the tab row folds away on scroll sideways (#nav-pull); a rail takes no height, so it stays */
+html.rail-phone #nav-pull { display:none !important; }
+html.rail-phone .top-stack { display:contents !important; }
+html.rail-phone .tab-bar { position:fixed; top:0; bottom:auto; left:var(--sl); right:auto; width:72px; box-sizing:border-box; display:flex; flex-direction:column; align-items:stretch;
+ padding:calc(env(safe-area-inset-top, 0px) + 4px) 4px 0; background:none; border:0; box-shadow:none; z-index:522; }
+html.rail-phone .tab-bar .tab-btn, html.rail-phone .tab-bar .tab-more { flex:none; width:100%; height:44px; min-height:44px; padding:2px; gap:1px; box-shadow:none !important; font-size:.5rem; }
+html.rail-phone .tab-bar .tab-led { display:none; }
+/* Studio's sub-tabs: a header over the page, between the rails */
+html.rail-phone .subnav-dock { position:fixed; top:env(safe-area-inset-top, 0px); bottom:auto; left:var(--wl); right:var(--wrr); z-index:520; box-shadow:none; box-sizing:border-box; }
+html.rail-phone .subnav-dock .subnav { border-left:0; }
+/* the right rail is the transport itself: everything in it is one grid of two columns */
+html.rail-phone body .perf-bar { position:fixed; top:0; bottom:0; right:0; left:auto; width:var(--wrr); max-width:none; box-sizing:border-box; margin:0; transform:none;
+ padding:calc(env(safe-area-inset-top, 0px) + 4px) calc(var(--sr) + 4px) calc(env(safe-area-inset-bottom, 0px) + 6px) 4px;
+ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:44px; gap:4px; align-content:start;
+ background:#07080f; border:0; border-left:1px solid var(--border2); box-shadow:none; z-index:522; }
+html.rail-phone body .perf-bar :is(.ft-top, .ft-top-l, .ft-top-r, .ft-parts, .ft-pcol) { display:contents; }
+html.rail-phone body .perf-bar :is(.ft-top-l, .ft-top-r, .ft-parts, .ft-pcol) > * { order:20; margin:0; }
+html.rail-phone body .perf-bar .ft-key-cap { order:1; grid-column:1 / -1; display:flex; align-items:center; justify-content:center; gap:4px; min-width:0; height:44px; padding:0 4px;
+ box-sizing:border-box; border:1px solid var(--kp, var(--border2)); border-radius:10px; background:var(--surf); color:var(--text); font:700 14px 'Outfit',sans-serif; white-space:nowrap; overflow:hidden; }
+html.rail-phone.key-open body .perf-bar .ft-key-cap { border-color:var(--accent); }
+html.rail-phone body .perf-bar .ft-key-cap .ft-key-caret { font-size:10px; opacity:.7; }
+html.rail-phone body .perf-bar .ft-bpm { order:2; min-width:0; height:44px; justify-content:center; text-align:center; }
+/* the arp rate shares the tempo's row while the arp is on; off, the tempo has the row */
+html.rail-phone body .perf-bar .ft-pcol > .ft-rate { order:3; position:static; transform:none; width:100%; height:44px; display:flex; justify-content:center; }
+html.rail-phone body .perf-bar .ft-pcol > .ft-rate .ft-rate-val { width:100%; min-height:44px; }
+html.rail-phone body .perf-bar .ft-pcol > .ft-rate.arp-off { display:none; }
+html.rail-phone body:has(.ft-rate.arp-off) .perf-bar .ft-bpm { grid-column:1 / -1; }
+html.rail-phone body:not(:has(.ft-rate.arp-off)) .perf-bar .ft-bpm-mark { display:none; }
+/* A song's ‹ and › are a row of two cells, and Song is a cell at the head of the parts: ‹ Song › in one row made the
+   arrows 24 pt wide, and a row each for the arrows and for Song did not fit 390 pt with seven parts */
+html.rail-phone body .perf-bar .ft-top-r > .ft-song-grp { display:contents; }
+html.rail-phone body .perf-bar .ft-song-grp > .ft-btn { order:4; width:100%; max-width:none; min-width:0; height:44px; min-height:0; margin:0; padding:0 3px; }
+html.rail-phone body .perf-bar .ft-song-grp > #ft-song-btn { order:5; }
+html.rail-phone body .perf-bar :is(.ft-parts, .ft-pcol) > .ft-btn.arp { order:6; width:100%; max-width:none; min-width:0; height:44px; min-height:44px; flex:none; padding:0 2px; font-size:9px; letter-spacing:.03em; }
+/* Play and Record leave the grid for the foot of the left rail; the mute/solo LED is a badge on Play's corner */
+html.rail-phone body .perf-bar #ft-playstop-btn { position:fixed; left:calc(var(--sl) + 4px); bottom:calc(env(safe-area-inset-bottom, 0px) + 56px); width:64px; max-width:none; height:44px;
+ border-radius:22px; margin:0; z-index:523; }
+html.rail-phone body .perf-bar .ft-top-r > .ft-rec-ring, html.rail-phone body.rate-by-play .perf-bar .ft-top .ft-top-r > .ft-rec-ring { position:fixed; left:calc(var(--sl) + 14px);
+ bottom:calc(env(safe-area-inset-bottom, 0px) + 6px); width:44px; height:44px; margin:0; z-index:523; }
+html.rail-phone body .perf-bar .ft-top-l > .ft-ms-led { position:fixed; left:calc(var(--sl) + 42px); bottom:calc(env(safe-area-inset-bottom, 0px) + 92px); z-index:524;
+ padding:2px 5px; font-size:9.5px; line-height:1.25; }
+/* the key box: hidden until the caret opens it, then beside the right rail at the caret's height */
+html.rail-phone body .perf-bar .ft-top-l > .ft-key { display:none; }
+html.rail-phone.key-open body .perf-bar .ft-top-l > .ft-key { display:flex; position:fixed; right:calc(var(--wrr) + 8px); left:auto; top:var(--kcap-top, 8px); width:300px; flex:none; height:48px; z-index:530;
+ box-shadow:0 8px 32px rgba(0,0,0,.5); }
+/* the beat strip is a 3 pt line down the left rail's inner edge, beside Play */
+html.rail-phone body .perf-bar #ft-beat-dots { position:fixed; left:calc(var(--wl) - 4px); right:auto; top:8px; bottom:8px; width:3px; height:auto; margin:0; flex-direction:column; gap:3px; z-index:523; }
+html.rail-phone body .perf-bar #ft-beat-dots .beat-dot { width:3px; height:auto; flex:1 1 0; }
+/* The tempo popover opens beside the rail, not over it: centred above the readout it hung off the top of a 390 pt
+   screen here, and on the desktop rail it covered the tabs and Play (the inline transform is _bpmPopFit's nudge) */
+html.rail-phone body .perf-bar .ft-bpm-pop { position:fixed; right:calc(var(--wrr) + 8px); left:auto; top:calc(env(safe-area-inset-top, 0px) + 8px); bottom:auto;
+ transform:none !important; max-height:calc(100vh - 16px - env(safe-area-inset-bottom, 0px)); overflow-y:auto; z-index:531; }
+html.rail-desk body .perf-bar .ft-bpm-pop { left:calc(100% + 16px); right:auto; top:50%; bottom:auto; transform:translateY(-50%) !important; }
+/* the scale list the key box opens runs past the box's right end, over the right rail: it goes on top of the rail */
+html.rail-phone #mode-pick-pop { z-index:532; }
+
 /* ── Studio page kit: nothing under 44 pt (1.9.1) ───────────────────────────────────────────────────────────────────
    Measured by tests/layout/baseline.probe.js: every control on a Studio page is at least 44 pt on both sides, except the grid
    steps (the rhythm builder's cells, like the drum grid's, are 16 across a phone). The ? marks keep their 18 pt circle but are a
@@ -10598,7 +10675,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.1</span></div>
  </div>
 </div>
 
@@ -12080,7 +12157,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.1</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13294,7 +13371,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8';
+const MODRIFF_VERSION = '2.8.1';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -51028,7 +51105,7 @@ function studioShow(k){
 function _wideLive(){
  return document.body.classList.contains('mode-basic') && _activePageId()==='perform'
   && getComputedStyle(document.documentElement).getPropertyValue('--wide').trim() !== ''
-  && !document.documentElement.classList.contains('rail-desk');
+  && !document.documentElement.classList.contains('rail-desk') && !document.documentElement.classList.contains('rail-phone');
 }
 function focusDrumLayer(f){ if(typeof window._sqSetFocus==='function') window._sqSetFocus(f); }
 // What other places (Find, the tour, a strip's own Studio link) call to land on a part's page. A part is a bottom-row key.
@@ -74735,6 +74812,8 @@ function _ftMoreOutsideClick(e){
   pull.type = 'button'; pull.id = 'nav-pull'; pull.setAttribute('aria-label', 'Show the tabs');
   pull.innerHTML = '<svg viewBox="0 0 24 14" aria-hidden="true"><path d="M3 11l9-8 9 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function set(hide){
+    // On the two rails (html.rail-phone) the tabs take no height, so there is nothing to fold
+    if(document.documentElement.classList.contains('rail-phone')) hide = false;
     if(document.body.classList.contains('land-nav-hide') === hide) return;
     document.body.classList.toggle('land-nav-hide', hide);
     quiet = performance.now() + 500; acc = 0;
