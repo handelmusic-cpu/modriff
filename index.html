@@ -48,13 +48,20 @@ try{
   // the CSS folds the bottom rows for a phone on its side, which fought this frame).
   var desk = big && (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) >= 640, was = c.contains('rail-wide');
   c.toggle('rail-wide', duo || desk); c.toggle('rail-desk', desk && !duo);
-  // rail-phone: a phone on its side (the CSS's "two rails" block): the tabs and Play down the left, the key, tempo and
-  // parts down the right, the page between them at full height. The same query as the older phone-on-its-side rules.
+  // rail-phone: a phone on its side (the CSS's "one rail" block): the tabs and Play down the left, the parts, key and
+  // tempo in a drawer beside it, the page to the right edge. The same query as the older phone-on-its-side rules.
   var ph = false, wasPh = c.contains('rail-phone');
   try{ ph = !duo && !desk && matchMedia('(orientation:landscape) and (max-height:520px)').matches; }catch(e){}
   c.toggle('rail-phone', ph);
+  // Which side the notch or Dynamic Island is on. iOS reports the same safe-area inset on both sides of a phone on its
+  // side, so the side away from the sensor housing gave up 51 pt it did not need. window.orientation 90 is the phone
+  // turned to the left, its top (and the island) on the left; -90 the other way. Neither known (a desktop browser):
+  // both sides keep the inset.
+  var ori = typeof window.orientation === 'number' ? window.orientation
+    : (window.screen && screen.orientation && typeof screen.orientation.angle === 'number' ? (screen.orientation.angle === 270 ? -90 : screen.orientation.angle) : 0);
+  c.toggle('island-left', ph && ori === 90); c.toggle('island-right', ph && ori === -90);
   if(was !== (duo || desk) || wasPh !== ph) try{ window.dispatchEvent(new Event('mod-rail-change')); }catch(e){} };
- _sw(); window.addEventListener('resize', _sw);
+ _sw(); window.addEventListener('resize', _sw); window.addEventListener('orientationchange', function(){ setTimeout(_sw, 60); });
 }catch(e){}
 // ── Follow the iOS text size ────────────────────────────────────────────
 // A WKWebView's default text is 16px whatever Text Size is set to, so the app
@@ -9984,22 +9991,27 @@ html.rail-desk body .perf-bar .ft-song-grp > #ft-song-btn { flex:1 1 0; min-widt
 html.rail-desk body .perf-bar #ft-beat-dots { left:calc(var(--wr) - 4px); right:auto; top:8px; bottom:8px; width:3px; height:auto; flex-direction:column; }
 html.rail-desk body .perf-bar #ft-beat-dots .beat-dot { width:3px; height:auto; flex:1 1 0; }
 
-/* ── A phone on its side: two rails, the page between them at full height (2.8.1) ──
+/* ── A phone on its side: one rail, the page to the right edge (2.8.1, 2.8.3) ──
    Sideways an iPhone is about 850 x 390 pt: short of height, long on width. The tab row and the transport were two rows on
-   the floor, a quarter of the height, over a page as wide as the screen. Here they are two rails down the sides instead:
-   the left rail is what you play with, the right rail what the song is in. Left: the tabs, then the Parts handle, then
-   Play and Record at the foot. The part switches are a drawer the handle slides out from behind the left rail, over the
-   page's edge, beside Play: one reach of the left thumb, and no width taken from the page while it is shut. Right: the
-   key caret, the tempo (and the arp rate while the arp is on) and a song's ‹ Song ›. Each rail reaches 8 pt into the side
-   the notch and the corners already leave empty (the safe-area inset), so the controls stay clear of the sensor housing
-   but the rail costs less of the page. Everything is 44 pt. (2.8.1 had the parts on the right, two to a row beside the
-   key; a fixed second column on the left took 60 pt of page for good, so it is a drawer.) The head script sets
-   html.rail-phone from the same query the old phone-on-its-side rules use. */
+   the floor, a quarter of the height, over a page as wide as the screen. Here there is one rail down the left: the tabs,
+   the handle, then Play and Record at the foot. Everything else the transport holds is a drawer the handle slides out
+   over the page's left edge: the part switches beside Play (one reach of the left thumb), and beside them the key caret,
+   the tempo (and the arp rate while the arp is on) and a song's ‹ Song ›. Shut, it takes no width, and the page runs to
+   the right edge of the screen. (2.8.1 had a right rail for the key, tempo and parts; 2.8.2 moved the parts into the
+   drawer; 2.8.3 took the right rail away.) The rail reaches 8 pt into the safe-area inset on the side of the notch or
+   Dynamic Island, so it stays clear of the sensor housing; on the other side the inset is only the screen's rounded
+   corners, and the rail and page go nearly to the edge (html.island-left / island-right, from the head script; unknown,
+   both sides keep the inset). Everything is 44 pt. The head script sets html.rail-phone from the same query the old
+   phone-on-its-side rules use. */
 html.rail-phone { --wide:1; --sl:max(0px, calc(env(safe-area-inset-left, 0px) - 8px)); --sr:max(0px, calc(env(safe-area-inset-right, 0px) - 8px));
- --wl:calc(var(--sl) + 72px); --wrr:calc(var(--sr) + 76px); }
+ --wl:calc(var(--sl) + 72px); --wd:140px; }
+/* the side away from the sensor housing: the rail 8 pt from the edge (its tabs' labels clear the rounded corner), the page
+   12 pt (its own 12 pt padding keeps a corner button clear of the curve) */
+html.rail-phone.island-right { --sl:8px; }
+html.rail-phone.island-left { --sr:12px; }
 /* the page runs to the bottom edge and scrolls its last 12 pt clear of the home indicator: a margin and the body's
    padding left 43 pt of dead floor on a 390 pt screen */
-html.rail-phone body { padding-left:var(--wl); padding-right:var(--wrr); padding-top:calc(env(safe-area-inset-top, 0px) + var(--dockh, 0px));
+html.rail-phone body { padding-left:var(--wl); padding-right:var(--sr); padding-top:calc(env(safe-area-inset-top, 0px) + var(--dockh, 0px));
  padding-bottom:0 !important; }
 html.rail-phone body::before { content:''; position:fixed; left:0; top:0; bottom:0; width:var(--wl); background:#07080f; border-right:1px solid var(--border2); z-index:517; }
 html.rail-phone .tab-page { margin-bottom:0; padding-bottom:calc(12px + env(safe-area-inset-bottom, 0px)); }
@@ -10010,14 +10022,23 @@ html.rail-phone .tab-bar { position:fixed; top:0; bottom:auto; left:var(--sl); r
  padding:calc(env(safe-area-inset-top, 0px) + 2px) 4px 0; background:none; border:0; box-shadow:none; z-index:522; }
 html.rail-phone .tab-bar .tab-btn, html.rail-phone .tab-bar .tab-more { flex:none; width:100%; height:44px; min-height:44px; padding:2px; gap:1px; box-shadow:none !important; font-size:.5rem; }
 html.rail-phone .tab-bar .tab-led { display:none; }
-/* Studio's sub-tabs: a header over the page, between the rails */
-html.rail-phone .subnav-dock { position:fixed; top:env(safe-area-inset-top, 0px); bottom:auto; left:var(--wl); right:var(--wrr); z-index:520; box-shadow:none; box-sizing:border-box; }
+/* Studio's sub-tabs: a header over the page, from the rail to the right edge */
+html.rail-phone .subnav-dock { position:fixed; top:env(safe-area-inset-top, 0px); bottom:auto; left:var(--wl); right:var(--sr); z-index:520; box-shadow:none; box-sizing:border-box; }
 html.rail-phone .subnav-dock .subnav { border-left:0; }
-/* the right rail is the transport itself: one column, a 44 pt row each */
-html.rail-phone body .perf-bar { position:fixed; top:0; bottom:0; right:0; left:auto; width:var(--wrr); max-width:none; box-sizing:border-box; margin:0; transform:none;
- padding:calc(env(safe-area-inset-top, 0px) + 4px) calc(var(--sr) + 4px) calc(env(safe-area-inset-bottom, 0px) + 6px) 4px;
+/* The drawer. Its ground is #rail-drawer (outside the bar: the bar's own box would have to be under its fixed Play and
+   Record, and a transform or opacity on it would carry them along). Two columns over the page's left edge, full height:
+   the part switches (.ft-parts), at the foot beside Play, and the bar itself, which is the second column: the key caret,
+   the tempo, the arp rate's row and ‹ Song ›, from the top. Shut, each control is hidden and 20 pt to the left, so it
+   slides out from the rail's edge as it fades in. The bar takes no touches of its own: shut, nothing in it may catch a
+   press meant for the page under it. */
+#rail-drawer { display:none; }
+html.rail-phone #rail-drawer { display:block; position:fixed; top:0; bottom:0; left:var(--wl); width:var(--wd); z-index:521; background:#07080f;
+ border-right:1px solid var(--border2); box-shadow:8px 0 24px rgba(0,0,0,.45); }
+html.rail-phone body .perf-bar { position:fixed; top:0; bottom:auto; left:calc(var(--wl) + 64px); right:auto; width:calc(var(--wd) - 64px); max-width:none; box-sizing:border-box; margin:0; transform:none;
+ padding:calc(env(safe-area-inset-top, 0px) + 4px) 4px 0 0;
  display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:4px; height:auto;
- background:#07080f; border:0; border-left:1px solid var(--border2); box-shadow:none; z-index:522; }
+ background:none; border:0; box-shadow:none; z-index:522; pointer-events:none; }
+html.rail-phone body .perf-bar * { pointer-events:auto; }
 html.rail-phone body .perf-bar :is(.ft-top, .ft-top-l, .ft-top-r, .ft-pcol) { display:contents; }
 html.rail-phone body .perf-bar :is(.ft-top-l, .ft-top-r, .ft-parts, .ft-pcol) > * { order:20; margin:0; }
 html.rail-phone body .perf-bar .ft-key-cap { order:1; display:flex; align-items:center; justify-content:center; gap:3px; min-width:0; height:44px; flex:none; padding:0 3px;
@@ -10026,34 +10047,38 @@ html.rail-phone.key-open body .perf-bar .ft-key-cap { border-color:var(--accent)
 html.rail-phone body .perf-bar .ft-key-cap .ft-key-caret { font-size:9px; opacity:.7; }
 html.rail-phone body .perf-bar .ft-bpm { order:2; min-width:0; height:44px; flex:none; justify-content:center; text-align:center; }
 /* the arp rate is the row under the tempo while the arp is on. It lives inside the Arp switch's column (.ft-pcol), which
-   is on the other rail now, so it is placed here by position: the key's row and the tempo's row above it, 48 pt each.
+   is the other column, so it is placed here by position: the key's row and the tempo's row above it, 48 pt each.
    !important because the rules that move the rate when a song is loaded select on #ft-sect-prev, and an id outranks this
    (with a song loaded the rate fell back into the parts column, under the tabs) */
-html.rail-phone body .perf-bar .ft-pcol > .ft-rate { position:fixed !important; right:calc(var(--sr) + 4px) !important; left:auto !important; bottom:auto !important;
+html.rail-phone body .perf-bar .ft-pcol > .ft-rate { position:fixed !important; left:calc(var(--wl) + 64px) !important; right:auto !important; bottom:auto !important;
  top:calc(env(safe-area-inset-top, 0px) + 100px) !important; transform:none !important;
- width:calc(var(--wrr) - var(--sr) - 9px); height:44px; display:flex; justify-content:center; z-index:523; }
+ width:calc(var(--wd) - 68px); height:44px; display:flex; justify-content:center; z-index:523; }
 html.rail-phone body .perf-bar .ft-pcol > .ft-rate .ft-rate-val { width:100%; min-height:44px; }
 html.rail-phone body .perf-bar .ft-pcol > .ft-rate.arp-off { display:none; }
 html.rail-phone body:not(:has(.ft-rate.arp-off)) .perf-bar .ft-bpm { margin-bottom:48px; }
 html.rail-phone body:not(:has(.ft-rate.arp-off)) .perf-bar .ft-bpm-mark { display:none; }
-/* A song's ‹, Song and › are a row each, previous above next: side by side in this rail the arrows were 32 pt wide */
+/* A song's ‹, Song and › are a row each, previous above next: side by side in this column the arrows were 32 pt wide */
 html.rail-phone body .perf-bar .ft-top-r > .ft-song-grp { display:contents; }
 html.rail-phone body .perf-bar .ft-song-grp > .ft-btn { order:4; width:100%; max-width:none; min-width:0; height:44px; min-height:0; flex:none; margin:0; padding:0 3px; }
-/* The part switches: a drawer at the foot of the page's left edge, in PARTS order top to bottom. Shut, it sits behind
-   the rail, clipped to nothing; the handle (#rail-parts) opens it. The clip and the slide run together, so the drawer
-   comes out from under the rail's edge rather than across the tabs. The :has(#ft-chd-btn) is only weight: the rules that
-   shrink the labels once Aux or the Sampler shows select on their ids, and set .6rem, which cut Melody, Chords and
-   Sampler short in this 56 pt column. */
-html.rail-phone body .perf-bar .ft-parts { display:flex; position:fixed; left:var(--wl); right:auto; top:auto; bottom:calc(env(safe-area-inset-bottom, 0px) + 6px);
+/* The part switches: the drawer's first column, at the foot beside Play, in PARTS order top to bottom. The
+   :has(#ft-chd-btn) is only weight: the rules that shrink the labels once Aux or the Sampler shows select on their ids,
+   and set .6rem, which cut Melody, Chords and Sampler short in this 56 pt column. */
+html.rail-phone body .perf-bar .ft-parts { display:flex; position:fixed; left:var(--wl); right:auto; top:0; bottom:calc(env(safe-area-inset-bottom, 0px) + 6px);
  width:64px; max-width:none; box-sizing:border-box; margin:0; padding:4px; flex-direction:column; justify-content:flex-end; gap:4px; z-index:521;
- background:#07080f; border:1px solid var(--border2); border-left:0; border-radius:0 12px 12px 0; box-shadow:8px 0 24px rgba(0,0,0,.45);
- transform:translateX(-64px); clip-path:inset(0 0 0 64px); visibility:hidden;
- transition:transform .22s cubic-bezier(.2,.8,.2,1), clip-path .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s; }
-html.rail-phone.parts-open body .perf-bar .ft-parts { transform:none; clip-path:inset(0 -40px 0 0); visibility:visible; transition-delay:0s; }
+ background:none; border:0; box-shadow:none; pointer-events:none; }
 html.rail-phone body .perf-bar:has(#ft-chd-btn) :is(.ft-parts, .ft-pcol) > .ft-btn.arp { width:100%; max-width:none; min-width:0; height:44px; min-height:44px; flex:none; padding:0 2px; font-size:9px; letter-spacing:.03em; }
+/* open and shut: translate, not transform, so the rules that place these controls by transform are left alone */
+html.rail-phone :is(#rail-drawer, body .perf-bar .ft-key-cap, body .perf-bar .ft-bpm, body .perf-bar .ft-song-grp > .ft-btn, body .perf-bar .ft-pcol > .ft-rate,
+ body .perf-bar .ft-parts > .ft-btn.arp, body .perf-bar .ft-pcol > .ft-btn.arp) {
+ transition:opacity .18s ease, translate .22s cubic-bezier(.2,.8,.2,1), visibility 0s linear .22s; }
+html.rail-phone:not(.parts-open) :is(#rail-drawer, body .perf-bar .ft-key-cap, body .perf-bar .ft-bpm, body .perf-bar .ft-song-grp > .ft-btn, body .perf-bar .ft-pcol > .ft-rate,
+ body .perf-bar .ft-parts > .ft-btn.arp, body .perf-bar .ft-pcol > .ft-btn.arp) { visibility:hidden; opacity:0; translate:-20px 0; }
+html.rail-phone.parts-open :is(#rail-drawer, body .perf-bar .ft-key-cap, body .perf-bar .ft-bpm, body .perf-bar .ft-song-grp > .ft-btn, body .perf-bar .ft-pcol > .ft-rate,
+ body .perf-bar .ft-parts > .ft-btn.arp, body .perf-bar .ft-pcol > .ft-btn.arp) { transition-delay:0s; }
 /* The handle: a rail button between the tabs and Play. Rail, Play and Record moved down 4 pt and the tabs up 2 for it:
-   an iPhone 12 to 14 sideways (844 x 390, 21 pt home indicator) leaves 45 pt between the last tab and Play. Its bars are the parts in order, lit while a part plays and dim
-   while it is off, so what is muted reads with the drawer shut. */
+   an iPhone 12 to 14 sideways (844 x 390, 21 pt home indicator) leaves 45 pt between the last tab and Play. Its bars are
+   the parts in order, lit while a part plays and dim while it is off, and under them the key, so what is muted and what
+   key you are in read with the drawer shut. */
 #rail-parts { display:none; }
 html.rail-phone #rail-parts { display:flex; position:fixed; left:calc(var(--sl) + 4px); bottom:calc(env(safe-area-inset-bottom, 0px) + 100px); width:64px; height:44px; z-index:523;
  flex-direction:column; align-items:center; justify-content:center; gap:4px; margin:0; padding:0; box-sizing:border-box;
@@ -10062,6 +10087,7 @@ html.rail-phone.parts-open #rail-parts { border-color:var(--accent); color:var(-
 #rail-parts .rp-bars { display:flex; gap:3px; height:12px; align-items:stretch; }
 #rail-parts .rp-bars i { width:4px; border-radius:2px; background:var(--rp, var(--muted)); }
 #rail-parts .rp-bars i.off { opacity:.22; }
+#rail-parts .rp-key { max-width:60px; overflow:hidden; white-space:nowrap; text-overflow:clip; font-size:9.5px; letter-spacing:.02em; }
 /* Play and Record leave the right rail for the foot of the left one; the mute/solo LED is a badge on Play's corner */
 html.rail-phone body .perf-bar #ft-playstop-btn { position:fixed; left:calc(var(--sl) + 4px); bottom:calc(env(safe-area-inset-bottom, 0px) + 52px); width:64px; max-width:none; height:44px;
  border-radius:22px; margin:0; z-index:523; }
@@ -10069,19 +10095,19 @@ html.rail-phone body .perf-bar .ft-top-r > .ft-rec-ring, html.rail-phone body.ra
  bottom:calc(env(safe-area-inset-bottom, 0px) + 4px); width:44px; height:44px; margin:0; z-index:523; }
 html.rail-phone body .perf-bar .ft-top-l > .ft-ms-led { position:fixed; left:calc(var(--sl) + 42px); bottom:calc(env(safe-area-inset-bottom, 0px) + 82px); z-index:524;
  padding:2px 5px; font-size:9.5px; line-height:1.25; }
-/* the key box: hidden until the caret opens it, then beside the right rail at the caret's height */
+/* the key box: hidden until the caret opens it, then beside the drawer at the caret's height */
 html.rail-phone body .perf-bar .ft-top-l > .ft-key { display:none; }
-html.rail-phone.key-open body .perf-bar .ft-top-l > .ft-key { display:flex; position:fixed; right:calc(var(--wrr) + 8px); left:auto; top:var(--kcap-top, 8px); width:300px; flex:none; height:48px; z-index:530;
+html.rail-phone.key-open body .perf-bar .ft-top-l > .ft-key { display:flex; position:fixed; left:calc(var(--wl) + var(--wd) + 8px); right:auto; top:var(--kcap-top, 8px); width:300px; flex:none; height:48px; z-index:530;
  box-shadow:0 8px 32px rgba(0,0,0,.5); }
 /* the beat strip is a 3 pt line down the left rail's inner edge, beside Play */
 html.rail-phone body .perf-bar #ft-beat-dots { position:fixed; left:calc(var(--wl) - 4px); right:auto; top:8px; bottom:8px; width:3px; height:auto; margin:0; flex-direction:column; gap:3px; z-index:523; }
 html.rail-phone body .perf-bar #ft-beat-dots .beat-dot { width:3px; height:auto; flex:1 1 0; }
 /* The tempo popover opens beside the rail, not over it: centred above the readout it hung off the top of a 390 pt
    screen here, and on the desktop rail it covered the tabs and Play (the inline transform is _bpmPopFit's nudge) */
-html.rail-phone body .perf-bar .ft-bpm-pop { position:fixed; right:calc(var(--wrr) + 8px); left:auto; top:calc(env(safe-area-inset-top, 0px) + 8px); bottom:auto;
+html.rail-phone body .perf-bar .ft-bpm-pop { position:fixed; left:calc(var(--wl) + var(--wd) + 8px); right:auto; top:calc(env(safe-area-inset-top, 0px) + 8px); bottom:auto;
  transform:none !important; max-height:calc(100vh - 16px - env(safe-area-inset-bottom, 0px)); overflow-y:auto; z-index:531; }
 html.rail-desk body .perf-bar .ft-bpm-pop { left:calc(100% + 16px); right:auto; top:50%; bottom:auto; transform:translateY(-50%) !important; }
-/* the scale list the key box opens runs past the box's right end, over the right rail: it goes on top of the rail */
+/* the scale list the key box opens goes over the drawer, not under it */
 html.rail-phone #mode-pick-pop { z-index:532; }
 
 /* ── Studio page kit: nothing under 44 pt (1.9.1) ───────────────────────────────────────────────────────────────────
@@ -10419,6 +10445,8 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
      competing with the tab bar for the top of the screen. It lives here now,
      with everything else you touch during a performance. -->
 <input type="file" id="project-file" accept=".json,application/json" style="display:none" onchange="projectOpenFile(this)">
+<!-- A phone on its side: the ground of the drawer the rail's handle opens (the CSS's "one rail" block) -->
+<div id="rail-drawer" aria-hidden="true"></div>
 <div class="perf-bar" id="perf-bar">
  <!-- The handle that used to sit here (a 24 pt band with a pill and, beside it, the
       Live / Studio switch) is the fifth slot of the tab bar now: #tab-more. -->
@@ -10551,7 +10579,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
       moment the host exists. -->
  <div class="beat-dots" id="ft-beat-dots" aria-hidden="true"></div>
  <!-- A phone on its side: the handle that slides the part switches out from behind the left rail (railPartsToggle) -->
- <button type="button" id="rail-parts" onclick="railPartsToggle()" aria-expanded="false" title="Part switches"><span class="rp-bars" aria-hidden="true"></span><span>PARTS</span></button>
+ <button type="button" id="rail-parts" onclick="railPartsToggle()" aria-expanded="false" title="Parts, key and tempo"><span class="rp-bars" aria-hidden="true"></span><span class="rp-key">C Maj</span></button>
  <div class="ft-parts">
  <!-- Layer switches, in PARTS order — the same order, and the same colours,
       as the mixer: Drums, Aux, Bass, Melody, Arp, Sampler, Chords. Chords
@@ -10705,7 +10733,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.2</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.3</span></div>
  </div>
 </div>
 
@@ -12187,7 +12215,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.2</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.3</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13401,7 +13429,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.2';
+const MODRIFF_VERSION = '2.8.3';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -38242,10 +38270,11 @@ function ftKeySync(){
  }catch(e){}
  try{ ftKeyStepSync(); }catch(e){}
 }
-// A phone on its side: the part switches are a drawer the Parts handle slides out from behind the left rail. It stays
-// open while you switch parts (you often switch two or three), and shuts on the handle or a swipe left across it. Open or
-// shut is remembered. The handle's bars copy the switches: their colour (a switch's label is its part's hue, and grey
-// in Monotone) and whether each is off, kept in step by watching the switches rather than every place that toggles one.
+// A phone on its side: the part switches, key and tempo are a drawer the rail's handle slides out over the page's left
+// edge. It stays open while you switch parts (you often switch two or three), and shuts on the handle or a swipe left
+// across it. Open or shut is remembered. The handle's bars copy the switches: their colour (a switch's label is its
+// part's hue, and grey in Monotone) and whether each is off, kept in step by watching the switches rather than every
+// place that toggles one; under them, the key caret's label.
 function railPartsToggle(force){
  const h=document.documentElement, b=document.getElementById('rail-parts');
  const open = typeof force==='boolean' ? force : !h.classList.contains('parts-open');
@@ -38254,9 +38283,10 @@ function railPartsToggle(force){
 }
 (function(){
  const b=document.getElementById('rail-parts'), parts=document.querySelector('.perf-bar .ft-parts'); if(!b || !parts) return;
- const bars=b.querySelector('.rp-bars');
+ const bars=b.querySelector('.rp-bars'), key=b.querySelector('.rp-key'), cap=document.getElementById('ft-key-cap-lbl');
  let q=0;
  function paint(){ q=0;
+  if(key && cap) key.textContent=cap.textContent;
   const sw=[...parts.querySelectorAll('.ft-btn.arp')].filter(function(e){ return e.style.display!=='none'; });
   bars.innerHTML='';
   sw.forEach(function(e){ const i=document.createElement('i'); i.style.setProperty('--rp', getComputedStyle(e).color); if(e.classList.contains('off')) i.className='off'; bars.appendChild(i); });
@@ -38266,12 +38296,16 @@ function railPartsToggle(force){
  // the colours follow the colourway and the light/dark mode
  new MutationObserver(soon).observe(document.documentElement, { attributes:true, attributeFilter:['data-way','class'] });
  new MutationObserver(soon).observe(document.body, { attributes:true, attributeFilter:['class'] });
+ if(cap) new MutationObserver(soon).observe(cap, { childList:true, characterData:true, subtree:true });
  paint();
  try{ if(localStorage.getItem('modo-rail-parts')==='1') railPartsToggle(true); }catch(e){}
- // a swipe left across the open drawer shuts it; a tap on a switch is still a tap
- let x0=null;
- parts.addEventListener('touchstart', function(e){ x0 = document.documentElement.classList.contains('parts-open') ? e.touches[0].clientX : null; }, {passive:true});
- parts.addEventListener('touchend', function(e){ if(x0!=null && e.changedTouches[0].clientX - x0 < -30) railPartsToggle(false); x0=null; }, {passive:true});
+ // a swipe left that starts on the open drawer shuts it; a tap on a control in it is still a tap. Its edges are read
+ // from the ground, so a change to the drawer's width needs nothing here.
+ let x0=null; const ground=document.getElementById('rail-drawer');
+ document.addEventListener('touchstart', function(e){ x0=null;
+  if(!ground || !document.documentElement.classList.contains('parts-open')) return;
+  const r=ground.getBoundingClientRect(), x=e.touches[0].clientX; if(x>=r.left && x<=r.right) x0=x; }, {passive:true, capture:true});
+ document.addEventListener('touchend', function(e){ if(x0!=null && e.changedTouches[0].clientX - x0 < -30) railPartsToggle(false); x0=null; }, {passive:true, capture:true});
 })();
 // The desktop rail's key caret: opens the key box beside it, and closes on a second press, Escape or a press outside
 // (the scale list the box's own mode button opens is outside the box in the DOM, so it counts as inside here).
