@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
     else if (c == "motion") { int lane, n; in >> lane >> n; std::vector<float> v(n); for (auto& x : v) { std::string t; in >> t; x = (float)strtod(t.c_str(), 0); } P.setMotion(lane, v.data(), n); }
     else if (c == "macro") { int i; std::string v; in >> i >> v; P.setMacro(i, strtod(v.c_str(), 0)); }
     else if (c == "mw" || c == "bend" || c == "at") { std::string v; in >> v; double x = strtod(v.c_str(), 0); if (c == "mw") P.setMw(x); else if (c == "bend") P.setBend(x); else P.setAt(x); }
+    else if (c == "touch") { std::string id, v; in >> id >> v; P.setTouch(parseId(id), strtod(v.c_str(), 0)); }
     else if (c == "cc") { int n; std::string v; in >> n >> v; P.setCC(n, strtod(v.c_str(), 0)); }
     else if (c == "sustain") { int v; in >> v; P.setSustain(v != 0); }
     else if (c == "tempo") { std::string b, bt; in >> b >> bt; P.setTempo(strtod(b.c_str(), 0), bt != "-", strtod(bt.c_str(), 0)); }

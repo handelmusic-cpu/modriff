@@ -874,9 +874,11 @@ void Processor::noteOn(double note, double vel, NoteId id) {
       if (legato && v.active) {
         v.note = note; v.vel = vel; v.noteId = id; v.targetPitch = note; v.held = true;
         if (Sx.glide <= 0.0005) v.glidePitch = note;
+        v.touch = touchFor(id);
       } else {
         const bool useFrom = !(Sx.glideAuto && !anySounding) && hasFrom;
         v.noteOn(note, vel, id, Sx, frame, useFrom, from);
+        v.touch = v.touchS = touchFor(id);
       }
     }
     for (int s = stack; s < MAX_VOICES; s++) if (voices[s]->active) voices[s]->noteOff();
@@ -890,8 +892,15 @@ void Processor::noteOn(double note, double vel, NoteId id) {
     v->uniIdx = 0;
     const bool useFrom = !Sx.glideAuto && hasLastNote;
     v->noteOn(note, vel, id, Sx, frame, useFrom, lastNote);
+    v->touch = v->touchS = touchFor(id);
   }
   lastNote = note; hasLastNote = true;
+}
+
+void Processor::setTouch(NoteId id, double val) {
+  const double x = val > 0 ? (val < 1 ? val : 1) : 0;
+  touchId = id; touchV = x;
+  for (auto& v : voices) if (v->active && v->noteId.same(id)) v->touch = x;
 }
 
 void Processor::noteOff(double note) {
@@ -1107,7 +1116,11 @@ void Processor::renderVoice(Voice& v, const Snap& S, float* L, float* R, int off
   src[9] = velCurved;
   src[10] = (v.note - 60) / 36;
   src[11] = v.note / 127;
-  src[12] = mw; src[13] = bend; src[14] = at;
+  if (v.touchS != v.touch) {
+    v.touchS += (v.touch - v.touchS) * std::min(1.0, dt * 60);
+    if (std::abs(v.touch - v.touchS) < 1e-4) v.touchS = v.touch;
+  }
+  src[12] = mw; src[13] = bend; src[14] = at > v.touchS ? at : v.touchS;
   src[15] = expr; src[16] = breath; src[17] = foot;
   for (int m = 0; m < 8; m++) src[18 + m] = macros[m + 1];
   src[26] = v.randA; src[27] = v.randB;

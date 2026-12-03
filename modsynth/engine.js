@@ -247,7 +247,7 @@
 
     pushMatrix() {
       if (!this.ready) return;
-      const rows = this.matrix
+      const rows = this.matrix.concat(this.extraRows || [])
         .filter(r => r && r.src && r.src !== 'none' && r.dst && r.dst !== 'none' && r.amt)
         .map(r => ({ s: SRC_INDEX[r.src] || 0, d: DST_INDEX[r.dst] || 0, a: +r.amt || 0, u: r.uni ? 1 : 0, v: SRC_INDEX[r.via] || 0 }));
       this.node.port.postMessage({ t: 'matrix', rows });
@@ -290,6 +290,20 @@
       note = MS.clamp(note | 0, 0, 127);
       const at = Math.round(Math.max(0, time) * this.ctx.sampleRate);
       this.node.port.postMessage({ t: 'on', note, vel: vel === undefined ? 0.8 : MS.clamp(vel, 0.0001, 1), id, at });
+    }
+    /** One note's touch, 0-1: read by that voice alone as its Aftertouch.
+        Sent before the note is due is fine: the newest is kept for it. */
+    touch(id, v) {
+      if (!this.ready || id == null) return;
+      this.node.port.postMessage({ t: 'touch', id, v: MS.clamp(+v || 0, 0, 1) });
+    }
+    /** Rows the host adds after the patch's own (Touch Mod's routes): the
+        patch is not edited, and setting them again replaces them. */
+    setExtraRows(rows) {
+      const next = JSON.stringify(rows || []);
+      if (next === this._extraKey) return;
+      this._extraKey = next; this.extraRows = rows || [];
+      if (this.matrix) this.pushMatrix();
     }
     noteOffAt(note, time, id) {
       if (!this.ready) return;
