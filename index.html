@@ -4219,6 +4219,10 @@ body.mode-basic .part-dice:not(.lv-adv .part-dice) { display:none !important; }
 .ci-row .ci-sum { display:none; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--accent); font-size:.6rem; }
 .ci-row.ci-rshut .ci-sum { display:block; }
 .ci-row.ci-rshut > :not(.ci-lbl):not(.ci-sum) { display:none !important; }
+/* A shut row is a 44 pt target with nothing round it. At 32 pt apart, each label's 44 pt reach (the -10 pt margin) ran
+   10 pt into the next one, which sat on top: a tap on the lower part of Words opened Rhythm. */
+.ci-body > .ci-row.ci-rshut, .ci-body > .ci-row.ci-quiet.ci-rshut { min-height:44px; box-sizing:border-box; padding-top:0; padding-bottom:0; }
+.ci-row.ci-rshut .ci-fold-lbl { margin:0; }
 .ci-sfx { font-size:.62em; opacity:.75; margin-left:1px; }
 .ci-fine {
  flex:0 0 auto; background:none; border:none; cursor:pointer;
@@ -5799,7 +5803,8 @@ body.light-mode .ft-rec-ring.on { background:#c81e3a; }
 .forms-w { width:100%; box-sizing:border-box; margin:2px 0 6px; padding:8px 0 6px; border:1px solid var(--border2); border-radius:14px; background:var(--surf); }
 .forms-w-top { display:flex; align-items:center; gap:10px; padding:0 10px 6px; }
 .forms-w-inst { flex:0 1 240px; margin:0; }
-.forms-w-inst .tb { flex:1; min-height:36px; }
+/* 44, the app's floor for a touch: at 36 the three switches were the only controls on Live a thumb could miss. */
+.forms-w-inst .tb { flex:1; min-height:44px; }
 .forms-w-src { flex:1 1 auto; min-width:0; text-align:right; font:500 12px/1.2 'Outfit', sans-serif; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .forms-w-row { display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; scroll-snap-type:x proximity; margin:0 10px; padding:2px 0 4px; touch-action:pan-x; scrollbar-width:none; }
 .forms-w-row::-webkit-scrollbar { display:none; }
@@ -10739,7 +10744,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.4</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.5</span></div>
  </div>
 </div>
 
@@ -12221,7 +12226,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.4</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.5</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13435,7 +13440,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.4';
+const MODRIFF_VERSION = '2.8.5';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -13556,7 +13561,9 @@ function modOutputChoose(){
 }
 (function(){
  var p=modCapPlugin('ModEngine',['audioOutputs','selectAudioOutput','openAudioOutputPicker']);
- if(!p) return;
+ // A host whose ModEngine has no audioOutputs (an older build, a test stand-in) threw here, at the top level of the
+ // page's first script, and everything after it in that script never ran: no audio context, a dead app.
+ if(!p || typeof p.audioOutputs!=='function') return;
  MODOUTPUT.plugin=p;
  if(p.addListener) p.addListener('audioOutputChanged',modOutputPaint);
  // Refresh on return too: a headset may have been paired while the app was away.
@@ -33361,6 +33368,9 @@ function _findVoiceBoost(val){
  if(val==='sine' || val==='sawtooth' || val==='square' || val==='triangle') return -0.6;   // the plain waves
  return 0.2;                                                    // piano, e.piano, organ, pad, supersaw...
 }
+// The recorded pianos are "Grand ◆", "Upright ◆"… in a picker, where they sit together under the pianos. A Find result stands
+// alone, and named that way a search for "piano" ranked the synth Piano first: its name has the word and theirs did not.
+var FIND_VOICE_NAME = {pianogrand:'Grand Piano ◆', pianoupright:'Upright Piano ◆', pianoold:'Old Piano ◆', pianoreal2:'Room Piano ◆'};
 // The parts a voice is for, in the order a player reaches for them (VOICE_PARTS is in the mixer's order, which puts Bass first).
 var FIND_VOICE_PART_ORDER = {chord:0, mel:1, bass:2, arp:3, melgen:4};
 var _findVoiceCache=null;
@@ -33370,7 +33380,7 @@ function _findVoiceEntries(){
  try{
   VOICE_PARTS.forEach((p,pi)=>{
    p.opts.forEach(o=>{
-    const val=o[0], label=o[1];
+    const val=o[0], label=FIND_VOICE_NAME[o[0]]||o[1];
     out.push({ name:label, where:'Voices › '+p.label, noWhere:true, voice:true,
      keys:FIND_VOICE_WORDS[val]||'', note:'Puts '+label.replace(/ ?[◆◈]/g,'')+' on '+p.label+' — '+p.hint+'.',
      boost:_findVoiceBoost(val)-(FIND_VOICE_PART_ORDER[p.k]!=null ? FIND_VOICE_PART_ORDER[p.k] : pi)*0.01,
@@ -62331,6 +62341,10 @@ function sqSetBar(n, sig, sigLen){
     sqLM[j] = P ? {pat:{id:pat.id, sig:sqCellsSig(g, n), len:pat.len}} : {};
   }
   sqLM.auto = n;
+  // The page's grid is the new one before the step count moves: sqApplySteps regenerates the linked bass and melody, which
+  // read the drums through _sqGroove, and that stashes sqGrid back onto the layer. Pointed at the old grid, it put the old
+  // 16 steps padded with silence over the tiled 48, and a 16-step beat under a 12-step Aux line played one bar in three.
+  sqMach = sqLayers[sqFocus].mach; sqGrid = sqLayers[sqFocus].grid;
   sqApplySteps(n, sig, sigLen);
   sqMach = sqLayers[sqFocus].mach; sqGrid = sqLayers[sqFocus].grid;
 }
