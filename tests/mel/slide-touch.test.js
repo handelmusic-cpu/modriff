@@ -2,11 +2,13 @@
    - a slide along the keys keeps one note sounding the whole way and hands it
      to each key it reaches, and the strip does not scroll under it;
    - the range bar above the keys is what scrolls them (drag, and tap beside the window);
-   - on a mõdSynth voice Touch Mod reaches the engine: each note's own touch, the
-     routes for the destination, and a sound that changes — its spectral centroid,
-     read off the part's output, moves with the finger and does not with Touch Mod off;
+   - on a mõdSynth voice Touch Mod reaches the engine: each note's own touch, and
+     the routes for the destination (the sound they make: tests/mel/touch-tuned.test.js);
+   - Morph on a web voice, rendered offline: a sine gains harmonics up the key,
+     the same on every note, at a steady level; the keys draw its top band;
    - the Strip on a mõdSynth voice plays the patch (an engine note bent), not a sine;
-   - Glide is off by default, and an untouched old default read back turns it off;
+   - Glide is off by default, and an untouched old default read back turns it off
+     (a glide someone set is kept);
    - Live's solo panel has Keys | Strip beside the octave stepper, on one line.
    Run: node tests/mel/slide-touch.test.js   Env: CHROMIUM (a Chromium binary; Chrome otherwise) */
 'use strict';
@@ -115,11 +117,12 @@ function serve() {
   ok(ready, 'the mõdSynth melody engine is up on Wide Strings');
   const rowsSeen = await page.evaluate(() => { const e = MSX.eng.mel; const at = MS.MOD_SOURCES.findIndex(s => s[0] === 'at'), sh = MS.MOD_DESTS.findIndex(s => s[0] === 'osc1.shape');
     return { extra: (e.extraRows || []).map(r => r.src + '>' + r.dst), pushed: (e.node.port, (window._lastRows = null)), at, sh }; });
-  ok(rowsSeen.extra.includes('at>osc1.shape') && rowsSeen.extra.includes('at>flt1.cutoff'), 'Morph adds its routes after the patch’s own', rowsSeen.extra);
+  ok(rowsSeen.extra.includes('keytrack>flt1.cutoff') && rowsSeen.extra.includes('at>flt1.cutoff') && rowsSeen.extra.includes('at>flt1.drive'),
+    'Morph adds its routes after the patch’s own: the filter put on the note, the sweep, the drive', rowsSeen.extra);
   // A matrix message that carries them reaches the engine on a setting change.
   await page.evaluate(() => { window._port.length = 0; setMelModDepth(0.8); });
   const mtx = await page.evaluate(() => { const m = window._port.filter(x => x.t === 'matrix').pop(); return m ? m.rows.filter(r => r.s === 14).length : -1; });
-  ok(mtx >= 5, 'changing Depth re-sends the matrix with the touch rows in it', mtx);
+  ok(mtx >= 4, 'changing Depth re-sends the matrix with the touch rows in it', mtx);
 
   // Hold a key low, then slide up it: the engine is told this note's touch.
   await page.locator('#melody-keys').scrollIntoViewIfNeeded();
@@ -137,34 +140,48 @@ function serve() {
   await page.waitForTimeout(200);
   await page.evaluate(() => { window._port.length = 0; });
   const yAt = f => key.top + key.h * (1 - f);
-  // Measure: the part's output into an analyser.
-  await page.evaluate(() => {
-    const c = getCtx(); window._an = c.createAnalyser(); _an.fftSize = 4096; _an.smoothingTimeConstant = 0;
-    // The worklet's output in the browser (the native engine is not here).
-    MSX.trim.mel.connect(_an);
-    window._centroid = async () => {
-      const N = 8, out = [];
-      for (let k = 0; k < N; k++) {
-        await new Promise(r => setTimeout(r, 40));
-        const a = new Float32Array(_an.frequencyBinCount); _an.getFloatFrequencyData(a);
-        let num = 0, den = 0; const hz = c.sampleRate / _an.fftSize;
-        for (let i = 2; i < a.length; i++) { const p = Math.pow(10, a[i] / 10); num += p * i * hz; den += p; }
-        out.push(den > 0 ? num / den : 0);
-      }
-      out.sort((p, q) => p - q); return out[N >> 1];
-    };
-  });
   await touch('touchStart', [{ x: key.x, y: yAt(0.04) }]);
-  await page.waitForTimeout(900);
-  const lowC = await page.evaluate(() => _centroid());
+  await page.waitForTimeout(300);
   for (let s = 1; s <= 10; s++) { await touch('touchMove', [{ x: key.x + (s % 2), y: yAt(0.04 + 0.092 * s) }]); await page.waitForTimeout(20); }
-  await page.waitForTimeout(500);
-  const highC = await page.evaluate(() => _centroid());
   const tmsgs = await page.evaluate(() => { const on = window._port.find(m => m.t === 'on'); return { on: on && on.id, touches: window._port.filter(m => m.t === 'touch').map(m => [m.id, +m.v.toFixed(2)]) }; });
   await touch('touchEnd', []);
   ok(tmsgs.touches.length >= 8 && tmsgs.touches.every(t => t[0] === tmsgs.on), 'every move up the key is a touch for that note’s own id', tmsgs);
   ok(tmsgs.touches.length && tmsgs.touches[0][1] < 0.1 && tmsgs.touches[tmsgs.touches.length - 1][1] > 0.9, 'the touch runs from the bottom of the key to the top', tmsgs.touches.map(t => t[1]));
-  ok(lowC > 0 && highC > 0, 'the held note produces audio at both ends of the gesture', { lowC: Math.round(lowC), highC: Math.round(highC) });
+  // The sound itself is measured offline (tests/mel/touch-tuned.test.js runs the
+  // engine's DSP; headless Chrome's realtime output is silent). Here: Morph on
+  // a web voice, the chain a sine note goes through, rendered at the level a
+  // held note meets it, bottom of the key against the top, C3 against C5.
+  const web = await page.evaluate(async () => {
+    const out = {};
+    for (const midi of [48, 72]) for (const y of [0, 1]) {
+      const oc = new OfflineAudioContext(1, 32768, 48000), hz = 440 * Math.pow(2, (midi - 69) / 12);
+      const o = oc.createOscillator(); o.frequency.value = hz; const g = oc.createGain(); g.gain.value = 0.115; o.connect(g);
+      const m = buildMelMod(oc, 0, hz); g.connect(m.input); m.output.connect(oc.destination); m.setY(y, 0); o.start(0);
+      const x = (await oc.startRendering()).getChannelData(0).slice(16384);
+      const amp = k => { let re = 0, im = 0; for (let i = 0; i < x.length; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / x.length), a = 2 * Math.PI * hz * k * i / 48000; re += x[i] * w * Math.cos(a); im -= x[i] * w * Math.sin(a); } return Math.hypot(re, im); };
+      let rms = 0; for (const v of x) rms += v * v;
+      out[midi + '/' + y] = { h3: 20 * Math.log10(amp(3) / amp(1)), rms: 10 * Math.log10(rms / x.length) };
+    }
+    return out;
+  });
+  ok(web['48/1'].h3 - web['48/0'].h3 > 20 && web['48/1'].h3 > -16,
+    'Morph on a sine: the top of the key drives in harmonics (3rd up from ' + web['48/0'].h3.toFixed(0) + ' to ' + web['48/1'].h3.toFixed(0) + ' dB)', web);
+  ok(Math.abs(web['48/1'].h3 - web['72/1'].h3) < 1 && Math.abs(web['48/0'].h3 - web['72/0'].h3) < 1, 'and the same on C3 and C5: the filter is tuned to the note', web);
+  // The keys draw Morph's top band, and light it while the finger is in it.
+  const band = await page.evaluate(() => {
+    const keys = document.getElementById('melody-keys'), b = keys.querySelector('.mel-btn');
+    const img = () => getComputedStyle(b).backgroundImage;
+    melKeyPaintMod(b, 0.5); const low = { pop: b.classList.contains('popping'), img: img() };
+    melKeyPaintMod(b, 0.9); const high = { pop: b.classList.contains('popping'), img: img() };
+    b.classList.add('lit'); const lit = img(); b.classList.remove('lit');
+    melKeyPaintMod(b, null); const off = b.classList.contains('popping');
+    setMelModDest('wah'); const wah = keys.classList.contains('tm-pop'); setMelModDest('morph');
+    return { on: keys.classList.contains('tm-pop'), low, high, lit, off, wah };
+  });
+  ok(band.on && /gradient/.test(band.low.img) && !band.wah, 'on Morph the keys show the top band (a gradient); on Wah they do not', band);
+  ok(!band.low.pop && band.high.pop && band.high.img !== band.low.img && !band.off, 'the band lights while the finger is in it (90% up), not at 50%, and goes out on release', band);
+  ok(/gradient/.test(band.lit), 'a played key keeps the band', band.lit);
+  ok(Math.abs(web['48/1'].rms - web['48/0'].rms) < 4, 'the level stays within 4 dB from the bottom of the key to the top', web);
   // With modulation disabled, the patch still evolves on its own.
   await page.waitForTimeout(1500);
   await page.evaluate(() => { toggleMelMod(); window._port.length = 0; });
@@ -197,9 +214,16 @@ function serve() {
 
   // ── Glide: the untouched old default, read back, is off ──
   const mig = await page.evaluate(() => {
-    const snap = (typeof captureSetup === 'function') ? captureSetup() : null;
-    return { has: !!snap };
+    const was = { on: melGlideOn, t: melGlideTime };
+    _applySettings({ melMono: true, melGlideT: 0.12, melAuto: true, melGlideOn: true });
+    const old = { on: melGlideOn, t: melGlideTime };
+    _applySettings({ melMono: true, melGlideT: 0.25, melAuto: true, melGlideOn: true });
+    const chosen = { on: melGlideOn, t: melGlideTime };
+    melGlideOn = was.on; melGlideTime = was.t; syncMelMonoUI();
+    return { old, chosen };
   });
+  ok(mig.old.on === false && Math.abs(mig.old.t - 0.06) < 1e-9, 'a save holding the old default (on, 120 ms) reads back as Glide off', mig.old);
+  ok(mig.chosen.on === true && Math.abs(mig.chosen.t - 0.25) < 1e-9, 'a glide someone set themselves is kept', mig.chosen);
   // ── Live's solo panel ──
   for (const [w, h] of [[390, 844], [360, 800], [320, 568]]) {
     await page.setViewportSize({ width: w, height: h });

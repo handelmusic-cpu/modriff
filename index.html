@@ -2035,6 +2035,17 @@ html body.tour-open.mode-basic #page-perform #lv-slots :is(#chords-modal-wrap, #
  opacity:0; transition:opacity .1s; pointer-events:none;
 }
 .mel-btn.modding::after { opacity:1; }
+/* Morph's top band, where the drive pops (MEL_MOD_TOP: the top 35%): a warm
+   wash fading down to where it starts, brighter while a finger is in it.
+   An id rule, because .lit and .held set the background shorthand, which
+   would take the image away the moment the key is played. */
+#melody-keys.tm-pop .mel-btn {
+ background-image:linear-gradient(to bottom, hsla(14,92%,58%,.26) 0%, hsla(14,92%,58%,.09) 28%, hsla(14,92%,58%,0) 35%);
+}
+#melody-keys.tm-pop .mel-btn.popping {
+ background-image:linear-gradient(to bottom, hsla(14,96%,60%,.62) 0%, hsla(14,96%,60%,.24) 28%, hsla(14,96%,60%,0) 35%);
+ box-shadow:0 0 18px hsla(14,95%,58%,.42);
+}
 
 /* ═══════════════════════════════════════
    PLAYS vs REFERENCE
@@ -10756,7 +10767,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.6</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.7</span></div>
  </div>
 </div>
 
@@ -12244,7 +12255,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.6</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.7</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13458,7 +13469,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.6';
+const MODRIFF_VERSION = '2.8.7';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -28516,15 +28527,60 @@ function _msxTouchRows(part, v){
   case 'vib': rows=lfo ? [L('pitch',1.3/24)] : []; break;
   // Unipolar and negative: dips under the note's level, never above it.
   case 'trem': rows=lfo ? [L('amp',-.72,1)] : []; break;
-  // Morph: what a wavetable synth does under a finger — the tables scan, the
-  // filter opens with a little resonance, and FM adds edge near the top. On a
-  // patch whose filter is already open the scan and the FM are what you hear.
-  default: rows=[R('at','osc1.shape',.5*d), R('at','osc2.shape',.5*d), R('at','osc3.shape',.35*d),
-                 R('at','flt1.cutoff',.35*d), R('at','flt1.res',.25*d), R('at','mix.fm',.12*d)];
-   if(lfo) rows.push(L('flt1.cutoff',MSX_TOUCH_LFO.morph), L('osc1.shape',.12));
+  // Morph: the filter put on the note climbs its harmonics, driven at the top,
+  // and FM adds edge (_msxTunedRows). The table scan stays out of it: which
+  // way a scan goes depends on the patch's tables, and on the default melody
+  // patch it went to a softer frame and undid the sweep (measured: the top of
+  // the key came out darker than the bottom). Without a lowpass to tune, the
+  // scan is what is left to move, so a comb or bandpass patch keeps it.
+  default:
+   rows=_msxTunedRows(v||{}, d);
+   if(rows) rows.push(R('at','mix.fm',.2*d,'at'));
+   else rows=[R('at','osc1.shape',.5*d), R('at','osc2.shape',.5*d), R('at','osc3.shape',.35*d),
+              R('at','flt1.cutoff',.35*d), R('at','flt1.res',.25*d), R('at','mix.fm',.12*d)];
+   if(lfo) rows.push(L('flt1.cutoff',MSX_TOUCH_LFO.morph));
  }
  if(w.speed && lfo && rows.length) rows.push(R('at','lfo3.rate',1));
  return rows;
+}
+// Morph's filter, tuned to the note. Reported against Animoog: its filter sounds
+// "perfectly tuned", and measuring the take shows why — under a held note the
+// resonant peak walks up that note's harmonics (2nd, 3rd ... 8th) as the finger
+// climbs, the same harmonic for every key, and near the top the filter is
+// driven into overdrive. Ours moved the patch's cutoff, which sits at a fixed
+// frequency, so the same height landed on a different harmonic on every note
+// and on a wide-open patch moved nothing anyone heard.
+// So the cutoff is put on the note: the bottom of the key is a few harmonics
+// above the fundamental, the top five octaves of Depth above that, at one
+// octave per octave whatever the patch's own key tracking. The matrix only
+// adds, so the offset from the patch's cutoff comes from two Key Track rows:
+// unipolar keytrack is 0.5 + (note-60)/72 (a constant with a slope), bipolar
+// is (note-60)/36, and together they give any offset and any slope. Drive
+// rides on touch squared (touch via touch), so it arrives in the top of the
+// key, not across it. Only on a lowpass: on a comb or a bandpass "cutoff" is
+// another thing, and those keep the plain sweep.
+var MSX_TUNED_LP={ladder4:1, ladder2:1, svfLP:1, diode:1};
+function _msxTunedRows(v, d){
+ var cut=+v['flt1.cutoff'];
+ if(!MSX_TUNED_LP[v['flt1.model']] || !(cut>0)) return null;
+ var kt=+v['flt1.keytrack']||0;
+ var lo=1+3*(1-d);                                  // octaves over the fundamental at the bottom
+ var off=Math.log(261.6256*Math.pow(2,lo)/cut)/Math.LN2;  // from the patch's cutoff, at middle C
+ var a1=off/4, a2=(0.75*(1-kt)-a1)/2;
+ var R=function(src,dst,amt,via,uni){ return {src:src, dst:dst, amt:amt, uni:uni?1:0, via:via||'none'}; };
+ // The drive pops in the top band of the key (above MEL_MOD_TOP, where the
+ // keys draw their gradient), clean below it. Drive is clamped at 0 in the
+ // engine, so touch squared minus a constant is a threshold: pulled down by
+ // the patch's own drive and the band's floor, it reads 0 below the band and
+ // climbs to full across it. The constant is the Key Track pair again, this
+ // time weighted to cancel its slope (-2K unipolar, K bipolar = -K). It costs
+ // the patch its own filter drive below the band; that is the contrast asked
+ // for ("it should really pop at the top of the key").
+ var t0=MEL_MOD_TOP, top=Math.min(1, 1.4*d), A=top/(1-t0*t0), K=(+v['flt1.drive']||0) + A*t0*t0;
+ return [R('keytrack','flt1.cutoff',a1,'none',1), R('keytrack','flt1.cutoff',a2),
+         R('at','flt1.cutoff',5*d/8),
+         R('keytrack','flt1.res',.4,'none',1), R('at','flt1.res',.6*d),
+         R('at','flt1.drive',A,'at'), R('keytrack','flt1.drive',-2*K,'none',1), R('keytrack','flt1.drive',K)];
 }
 // The notes a finger is playing, told where it is. Returns whether the note is
 // a mõdSynth one, so the caller knows the web chain has nothing to do.
@@ -31079,7 +31135,7 @@ let melModRate = 0;               // Hz  — the CURRENT destination's speed
 // above this line. See CLAUDE.md.
 var melModAxis = 'depth';
 const MEL_MOD_DESTS = {
- morph:  {label:'Morph',   hint:'Slide up and the sound itself changes — its wave, its filter, its edge.'},
+ morph:  {label:'Morph',   hint:'Slide up and a filter tuned to the note climbs its harmonics, driven hard at the top.'},
  bright: {label:'Bright',  hint:'Slide up to open a high shelf — air and presence.'},
  wah:    {label:'Wah',     hint:'Slide up to draw a resonant filter down across the note.'},
  vib:    {label:'Vibrato', hint:'Slide up to fade in pitch vibrato.'},
@@ -31103,6 +31159,10 @@ const MEL_MOD_DESTS = {
 //    for a wah pedal's own rate knob to get.
 // `var` for the same reason as melModAxis.
 var MEL_MOD_RANGE = {min:0.15, max:12};
+// Where Morph's drive pops: the top 35% of the key. The keys draw the band
+// (#melody-keys.tm-pop, whose gradient stops at 35% for this), the engine's
+// rows (_msxTunedRows) and the web chain (buildMelMod) start the drive there.
+var MEL_MOD_TOP = 0.65;
 var MEL_MOD_CFG_DEF = {
  morph: {depth:0.7, rate:0.7},
  bright:{depth:0.5, rate:0},
@@ -31151,10 +31211,27 @@ function _melModRamp(param, v, when){
  catch(e){ try{ param.value = v; }catch(_){} }
 }
 
+var _melMorphCv=null;
+function _melMorphCurve(){
+ if(_melMorphCv) return _melMorphCv;
+ var n=2049, c=new Float32Array(n);
+ for(var i=0;i<n;i++){ var x=(i/(n-1))*2-1; c[i]=Math.tanh(2*x)/2; }
+ return (_melMorphCv=c);
+}
+// Morph's drive back to the note's level. Saturated, the shaper's output
+// stops growing with the drive, so dividing it all out left the top of the key
+// 7 dB down and a rule of thumb (a power of it) left the middle 3.5 dB up.
+// So: the level a sine at a held note's level (about 0.11) comes out at, worked
+// out, and divided out.
+function _melMorphMakeup(g){
+ var A=0.115, s=0;
+ for(var i=0;i<64;i++){ var v=Math.tanh(2*g*A*Math.sin(2*Math.PI*(i+0.5)/64))/2; s+=v*v; }
+ return A*Math.SQRT1_2/Math.sqrt(s/64);
+}
 // Builds one note's modulation chain, or null when Touch Mod is off — in
 // which case every call site falls back to exactly the graph it built before
 // this existed.
-function buildMelMod(ctx, t0){
+function buildMelMod(ctx, t0, hz){
  // The engine's copies, under the app's names, so the body is unchanged.
  const melModOn=_wp('mel.mod'), melModDepth=_wp('mel.modDepth'), melModDest=_wp('mel.modDest'),
        melModRate=_wp('mel.modRate'), melModAxis=_wp('mel.modAxis');
@@ -31179,9 +31256,53 @@ function buildMelMod(ctx, t0){
  const lfos=[], nodes=[input];
 
  // Morph, on a voice that is not mõdSynth (where it is the engine's own, see
- // _msxTouchRows): the wah's resonant sweep with its slow movement, and a
- // vibrato that fades in over the top half of the key.
- if(melModDest==='wah' || melModDest==='morph'){
+ // _msxTouchRows and _msxTunedRows): a filter tuned to the note that climbs its
+ // harmonics as the finger does, with drive in front of it. This was the wah
+ // with a vibrato, which on a sine moved nothing: a sine has no harmonics for
+ // a filter to take away. Drive makes them, so here it comes in from the
+ // first third of the key (on the engine it waits for the top), and the
+ // filter then opens across what it made.
+ if(melModDest==='morph'){
+  const f0=hz>0 ? hz : 261.6256;
+  const lo=1+3*(1-d);                                   // octaves over the note at the bottom
+  const pre=ctx.createGain(), sh=ctx.createWaveShaper(), post=ctx.createGain();
+  const f=ctx.createBiquadFilter(); f.type='lowpass';
+  // A WaveShaper clamps its input to ±1, so the curve reaches far enough that
+  // the clamp is never where the clipping happens: tanh(2x)/2 is unity at
+  // rest and fully saturated by the edge.
+  sh.curve=_melMorphCurve(); sh.oversample='2x';
+  tail.connect(pre); pre.connect(sh); sh.connect(post); post.connect(f); tail=f;
+  nodes.push(pre,sh,post,f);
+  let mLfo=null, mAmt=null;
+  if(baseHz>0 || onSpeed){
+   mLfo=ctx.createOscillator(); mLfo.type='sine'; mLfo.frequency.value=Math.max(0.01,_hzAt(0));
+   mAmt=ctx.createGain(); mAmt.gain.value=0;
+   mLfo.connect(mAmt); mAmt.connect(f.frequency); mLfo.start(t0);
+   lfos.push(mLfo); nodes.push(mAmt);
+  }
+  const vl=ctx.createOscillator(); vl.type='sine'; vl.frequency.value=MEL_MOD_LFO_HZ;
+  vibAmt=ctx.createGain(); vibAmt.gain.value=0;
+  vl.connect(vibAmt); vl.start(t0); lfos.push(vl); nodes.push(vibAmt);
+  apply=(y,when)=>{
+   const a=_amt(y);
+   const cut=Math.min(20000, f0*Math.pow(2, lo+5*a));
+   // Sized for where a held note meets it (about 0.11 for a sine at the
+   // mixer's default). Below the key's top band a little, so a sine has
+   // something for the filter to open across; in the band it pops (square-ish
+   // by the top), as on the engine.
+   const band=Math.max(0, (Math.max(0,Math.min(1,y))-MEL_MOD_TOP)/(1-MEL_MOD_TOP));
+   const g=1+6*a+40*Math.min(1,1.4*d)*Math.pow(band,1.5);
+   _melModRamp(pre.gain, g, when);
+   _melModRamp(post.gain, _melMorphMakeup(g), when);
+   _melModRamp(f.frequency, cut, when);
+   _melModRamp(f.Q, 3+9*a, when);
+   if(mLfo){
+    _melModRamp(mLfo.frequency, Math.max(0.01,_hzAt(y)), when);
+    _melModRamp(mAmt.gain, a>0.02 ? cut*0.3*Math.min(1,a*3) : 0, when);
+   }
+   _melModRamp(vibAmt.gain, Math.max(0,(a-0.35)/0.65)*45, when);
+  };
+ } else if(melModDest==='wah'){
   const f=ctx.createBiquadFilter();
   f.type='lowpass'; f.Q.value=0.7; f.frequency.value=18000;
   tail.connect(f); tail=f; nodes.push(f);
@@ -31238,13 +31359,6 @@ function buildMelMod(ctx, t0){
     _melModRamp(wahAmt.gain, a>0.02 ? swing : 0, when);
    }
   };
-  if(melModDest==='morph'){
-   const vl=ctx.createOscillator(); vl.type='sine'; vl.frequency.value=MEL_MOD_LFO_HZ;
-   vibAmt=ctx.createGain(); vibAmt.gain.value=0;
-   vl.connect(vibAmt); vl.start(t0); lfos.push(vl); nodes.push(vibAmt);
-   const wahApply=apply;
-   apply=(y,when)=>{ wahApply(y,when); _melModRamp(vibAmt.gain, Math.max(0,(_amt(y)-0.35)/0.65)*45, when); };
-  }
 
  } else if(melModDest==='vib'){
   const lfo=ctx.createOscillator(); lfo.type='sine';
@@ -31372,6 +31486,7 @@ var _melNoteSeq = 0;
 // was 120 on): every note of the solo and the melody sequencer slid in from the
 // last one, which read as out of tune on a phrase rather than as an effect.
 var melMono = true, melGlideTime = 0.06, melAuto = true, melGlideOn = false;
+var MEL_GLIDE_OLD_DEF = 0.12;   // the default until 2.8.6 (_applySettings turns it off)
 var MEL_MAX_VOICES = 8;
 var _melPolyEp = false;        // a chord is being played on a mono voice
 var _melDown = {};             // pitch -> true while its key is physically down
@@ -31586,7 +31701,7 @@ function _webMelNoteOn(msg){
  // Touch Mod sits between this note's envelope and the shared character
  // chain, so it colours this note alone. With it off, mod is null and what
  // follows is the graph this function has always built.
- const mod = buildMelMod(ctx,startT);
+ const mod = buildMelMod(ctx,startT,440*Math.pow(2,(midi-69)/12));
  const chainOut = mod ? (g.connect(mod.input), mod.output) : g;
  chainOut.connect(fx.head);
  const _mrv=feedRev(fx.plain?chainOut:fx.tail,revMix*.6);
@@ -31907,7 +32022,7 @@ function _webMelGlideOn(msg){
  // A glide gets the same vertical mod a tapped note does, so a glissando can
  // open up or shake as it travels rather than being the one gesture on the
  // strip that can't move.
- bendContMod=buildMelMod(ctx,now);
+ bendContMod=buildMelMod(ctx,now,440*Math.pow(2,(msg.note-69)/12));
  const glideOut = bendContMod ? (bendContGain.connect(bendContMod.input), bendContMod.output) : bendContGain;
  glideOut.connect(fx.head);
  feedRev(fx.plain?glideOut:fx.tail, revMix*.6);
@@ -33212,7 +33327,7 @@ const FIND_INDEX = [
  {name:'Share a link', where:'Settings › Setups', keys:'share link url send band friend copy',
   note:'Choose how much travels in the link — song only is the shortest.',
   go:()=>{ openSetups(); setTimeout(()=>setupShare(''),350); }},
- {name:'Touch Mod (vertical mod wheel)', where:'Studio › Solo', keys:'touch mod vertical animoog wheel vibrato tremolo wah bright expression modulation',
+ {name:'Touch Mod (vertical mod wheel)', where:'Studio › Solo', keys:'touch mod vertical wheel morph filter drive harmonics vibrato tremolo wah bright expression modulation',
   note:'Slide a finger up and down a held note to modulate it.',
   go:()=>_findGo({tab:'perform', sub:()=>setPerformMode('melody'), el:'touchmod-bar'})},
  {name:'Solo strip & Bend', where:'Studio › Solo', keys:'melody solo bend pitch strip keys lead glissando',
@@ -39229,6 +39344,9 @@ function _melModRateLabel(){
  return melModHz(melModDest, melModRate).toFixed(melModRate<1?2:1)+'Hz';
 }
 function syncMelModUI(){
+ // The keys show Morph's top band only while there is one to play into.
+ const mk=document.getElementById('melody-keys');
+ if(mk) mk.classList.toggle('tm-pop', !!melModOn && melModDest==='morph' && melModDepth>0);
  const bar=document.getElementById('touchmod-bar');
  if(bar) bar.classList.toggle('off',!melModOn);
  const t=document.getElementById('tmod-toggle');
@@ -39967,6 +40085,10 @@ function _applySettings(s){
   // A setup saved before Auto existed chose its mode on purpose: Mono stays Mono.
   melAuto = (s.melAuto!==undefined) ? !!s.melAuto && melMono===true : false;
   melGlideOn = (s.melGlideOn!==undefined) ? !!s.melGlideOn : false;
+  // Glide was on at 120 ms by default until 2.8.6, and every save wrote it
+  // down, so the new default (off, 60 ms) never reached anyone who had saved
+  // once. On at exactly the old default is the default nobody chose: off.
+  if(melGlideOn && Math.abs(melGlideTime-MEL_GLIDE_OLD_DEF)<1e-9){ melGlideOn=false; melGlideTime=0.06; }
   _melPolyEp=false; _melDown={}; _melOrder=[]; _melHeld=[]; _melHeldInfo={}; _melSounding=null; try{ melApplyKeyW(); }catch(e){} syncMelMonoUI(); }
 
  // Melody envelope + FX
@@ -41111,9 +41233,10 @@ function _updateUndoUI(){
 // in a readout somewhere else.
 function melKeyPaintMod(btn,y){
  if(!btn) return;
- if(y==null || !melModOn){ btn.style.removeProperty('--mod-y'); btn.classList.remove('modding'); return; }
+ if(y==null || !melModOn){ btn.style.removeProperty('--mod-y'); btn.classList.remove('modding','popping'); return; }
  btn.style.setProperty('--mod-y',(y*100).toFixed(1)+'%');
  btn.classList.add('modding');
+ btn.classList.toggle('popping', melModDest==='morph' && y>=MEL_MOD_TOP);
 }
 
 // ── Which notes the strip offers ─────────────────────────────────────────
@@ -42956,7 +43079,7 @@ var CTRL_TIPS = [
  ['#var-head','Chord variants — 7ths, sus, add9…'], ['#cp-deg-head','Which chords fill the grid'], ['#mel-scale-head','Which notes are on the strip'],
  ['[id^="fx-ro-"]','This part’s mõdFX — tap to open'],
  ['#mel-keys-btn','Play the strip as separate keys'], ['#mel-bend-btn','Slide between notes'], ['#hold-btn','Notes keep sounding after you let go'],
- ['[onclick^="setMelModDest(\'bright\')"]','Touch Mod opens the filter'], ['[onclick^="setMelModDest(\'wah\')"]','Touch Mod sweeps a wah'],
+ ['[onclick^="setMelModDest(\'morph\')"]','Touch Mod climbs the note’s harmonics, driven at the top'], ['[onclick^="setMelModDest(\'bright\')"]','Touch Mod opens the filter'], ['[onclick^="setMelModDest(\'wah\')"]','Touch Mod sweeps a wah'],
  ['[onclick^="setMelModDest(\'vib\')"]','Touch Mod adds vibrato'], ['[onclick^="setMelModDest(\'trem\')"]','Touch Mod adds tremolo'],
  ['#solfeige-btn','Show Do Re Mi on the strip'],
  ['#fx-hold-btn','Keep the effect where you let go'], ['[onclick^="fxClearAll"]','Reset the pad'],
@@ -47561,7 +47684,7 @@ const HELP_SECTIONS=[
  {icon:'',text:'<strong>Glide</strong> slides single notes into each other, longer for a bigger leap. <strong>Mode</strong> picks Auto (single notes glide, several at once play as a chord), Mono (one note at a time) or Poly (every note, no glide). <strong>Key width</strong> steps the keys from Auto through 26, 44, 64 and 96 pixels in any mode, and <strong>Do Re Mi</strong> writes the note names on them.'},
  {icon:'',text:'<strong>Musical typing</strong>, laid out like a piano: the home row <strong>A S D F G H J K L ; &#39;</strong> runs up the current scale, climbing into the next octave past the end of it, and the row above — <strong>W E R T Y U I O P [ ]</strong> — holds the note in between, wherever the mode leaves a whole step for one. <strong>Z/X</strong> shift octave, <strong>C/V</strong> bend a whole step down and up.'},
  {icon:'⏸',text:'<strong>Hold</strong> keeps notes ringing after you lift; tap again to release everything.'},
- {icon:'↕',text:'<strong>Touch Mod</strong> makes the vertical half of your touch a mod wheel for that note alone. Hold a key — or the Bend strip — and slide up and down: the bottom of the travel is the patch as it stands, the top is full modulation.'},
+ {icon:'↕',text:'<strong>Touch Mod</strong> makes the vertical half of your touch a mod wheel for that note alone. Hold a key — or the Bend strip — and slide up and down: the bottom of the travel is the least of it, the top is full modulation. On <strong>Morph</strong> a filter tuned to the note climbs its harmonics, and the top of the key drives it.'},
  {icon:'',text:'Choose what it moves: <strong>Bright</strong> opens a high shelf, <strong>Wah</strong> draws a resonant filter across the note, <strong>Vibrato</strong> shakes the pitch, <strong>Tremolo</strong> the level. <strong>Depth</strong> sets how far. It works on tapped notes and glissandi alike.'},
  {icon:'',text:'<strong>Voice</strong> sets the melody’s own sound, independent of the chord voice.'},
  ]},
@@ -51816,7 +51939,7 @@ On <strong>Live</strong> the <strong>Chord Forms</strong> widget shows a row of 
 <strong>Glide</strong> slides single notes into each other, longer for a bigger leap. <strong>Mode</strong> is Auto (single notes glide, several at once play as a chord), Mono (one note at a time) or Poly (every note, no glide). <strong>Key width</strong> steps the keys through Auto, 26, 44, 64 and 96 pixels in any mode, and <strong>Do Re Mi</strong> writes the note names on them.<br><br>
 <strong>Musical typing</strong>, laid out like a piano: the home row <strong>A S D F G H J K L ; &#39;</strong> runs up the current scale and climbs into the next octave past the end of it, and the row above — <strong>W E R T Y U I O P [ ]</strong> — holds the note in between wherever the mode leaves a whole step for one, so the dead keys show you where the mode's half steps are. <strong>Z / X</strong> shift the octave, <strong>C / V</strong> bend a whole step down and up.<br><br>
 <strong>Hold</strong> keeps notes ringing after you lift; tap it again to release everything. The strip is <strong>four octaves</strong> long — swipe it sideways to reach the rest, and the keys fade at whichever edge still has notes behind it. <strong>Oct− / Oct+</strong> move the whole window.<br><br>
-<strong>Touch Mod</strong> turns the vertical half of your touch into a mod wheel for that one note. Hold a key — or the Bend strip — and slide your finger up and down: the bottom of the travel is the patch exactly as it is, and the top is full modulation. Pick what it moves — <strong>Bright</strong> (a high shelf opening up), <strong>Wah</strong> (a resonant filter drawn across the note), <strong>Vibrato</strong> (pitch) or <strong>Tremolo</strong> (level) — and set how far it goes with <strong>Depth</strong>. It works on tapped notes and on glissandi alike, and the key fills in from the bottom so you can see where you are.<br><br>
+<strong>Touch Mod</strong> turns the vertical half of your touch into a mod wheel for that one note. Hold a key — or the Bend strip — and slide your finger up and down: the bottom of the travel is the least of it, and the top is full modulation. You can also slide sideways from key to key without lifting: the note carries on into each key you reach. Pick what it moves — <strong>Morph</strong> (the default: a filter tuned to the note climbs its harmonics, so it sounds the same on every key, and near the top it drives the sound hard; on a plain wave like Sine the drive is what gives the filter something to work on), <strong>Bright</strong> (a high shelf opening up), <strong>Wah</strong> (a resonant filter drawn across the note), <strong>Vibrato</strong> (pitch) or <strong>Tremolo</strong> (level) — and set how far it goes with <strong>Depth</strong>. It works on tapped notes and on glissandi alike, and the key fills in from the bottom so you can see where you are.<br><br>
 <strong>Voice</strong> sets the melody's own sound, separate from the chords. A MIDI keyboard can play melody instead of chords — see the MIDI panel.`
  },
  'fingering': {
