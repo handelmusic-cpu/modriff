@@ -39,8 +39,8 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   const idx = (r, name) => r.findIndex(x => x.startsWith(name + ' |'));
 
   let r = await find('piano');
-  check(idx(r, 'Piano ◆') === 0, 'piano: the recorded Piano is the first result', r.slice(0, 3).join(' / '));
-  check(idx(r, 'Piano ◆') < idx(r, 'Piano (synth)') && idx(r, 'Piano ◆') < idx(r, 'Electric Piano'), 'piano: recorded before the synth Piano and the Electric Piano');
+  check(idx(r, 'Grand Piano ◆') === 0, 'piano: the recorded Piano is the first result', r.slice(0, 3).join(' / '));
+  check(idx(r, 'Grand Piano ◆') < idx(r, 'Piano (synth)') && idx(r, 'Grand Piano ◆') < idx(r, 'Electric Piano'), 'piano: recorded before the synth Piano and the Electric Piano');
   for (const [q, name] of [['sax', 'Tenor Sax ◆'], ['organ', 'Organ'], ['vibes', 'Vibes ◆'], ['guitar', 'Jazz Gtr ◆'], ['trumpet', 'Mute Tpt ◆']]) {
     r = await find(q);
     check(idx(r, name) >= 0 && idx(r, name) < 5, q + ': finds ' + name, r.slice(0, 3).join(' / '));
@@ -54,7 +54,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
     check(r.slice(0, 3).some(x => x.startsWith(want)) && r.slice(0, 3).filter(x => /Voices ›/.test(x)).length <= 1, q + ': the controls it is after stay on top', r.slice(0, 3).join(' / '));
   }
   r = await find('piano chords');
-  check(r[0] === 'Piano ◆ | Voices › Chords', 'piano chords: the recorded Piano for Chords is first', r[0]);
+  check(r[0] === 'Grand Piano ◆ | Voices › Chords', 'piano chords: the recorded Piano for Chords is first', r[0]);
   r = await find('sax melody');
   check(r[0].startsWith('Tenor Sax ◆ | Voices › Melody') && !r.some(x => x === 'Tenor Sax ◆ | Voices › Chords'), 'sax melody: Melody, not Chords', r.slice(0, 3).join(' / '));
 

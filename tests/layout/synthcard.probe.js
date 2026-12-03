@@ -9,15 +9,18 @@
    Run: node tests/layout/synthcard.probe.js */
 'use strict';
 const L = require('./lib.js');
-const PARTS = [['Chords', 'chord'], ['Melody', 'mel'], ['Bass', 'bass'], ['Mel Seq', 'melgen'], ['Arp', 'arp']];
+const PARTS = [['Chords', 'chord'], ['Solo', 'mel'], ['Bass', 'bass'], ['Mel Seq', 'melgen'], ['Arp', 'arp']];
 
 (async () => {
   const h = await L.start(), R = L.reporter();
+  // Bass, Melody and Mel Seq have tabs under the page name now (Pattern, Sound, Timing…): the mõdSynth card is on Sound.
+  const goCard = async (page, name) => { await L.goStudio(page, name);
+    await page.evaluate(() => { const t = document.getElementById('ss-tab-sound'); if (t && t.offsetParent) t.click(); }); await page.waitForTimeout(400); };
   for (const vp of ['p430', 'p390', 'se375']) {
     const { page, errs } = await L.boot(h, vp, 'studio');
     await page.evaluate(() => msxLoadLib()); await page.waitForTimeout(300);
     for (const [name, key] of PARTS) {
-      await L.goStudio(page, name);
+      await goCard(page, name);
       const off = await page.evaluate(k => { const c = document.querySelector('.msx-pcard[data-msxpart="' + k + '"]'); const r = c.getBoundingClientRect(); return { n: document.querySelectorAll('.msx-pcard[data-msxpart="' + k + '"]').length, shown: r.height > 0, w: Math.round(r.width), vw: innerWidth, go: !!c.querySelector('.msx-pc-edit') && /Play/.test(c.querySelector('.msx-pc-edit').textContent) }; }, key);
       R.check(off.n === 1 && off.shown && off.w <= off.vw, vp + ' ' + name + ': one mõdSynth card, drawn and fitting', JSON.stringify(off));
       if (off.go) {
@@ -41,7 +44,7 @@ const PARTS = [['Chords', 'chord'], ['Melody', 'mel'], ['Bass', 'bass'], ['Mel S
     const hid = await page.evaluate(() => { const c = document.querySelector('.msx-pcard[data-msxpart="arp"] canvas.msx-wt'); if (!c || !c.width) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n; });
     R.check(hid > 300, vp + ': a card first shown after its part was switched elsewhere draws the wavetable', hid + ' px');
     if (vp === 'p430') {
-      await L.goStudio(page, 'Bass');
+      await goCard(page, 'Bass');
       const sel = '.msx-pcard[data-msxpart="bass"] ';
       const n0 = await page.evaluate(s => document.querySelector(s + '.msx-pc-name').textContent, sel);
       await page.click(sel + '.msx-pc-next'); await page.waitForTimeout(500);
@@ -103,7 +106,7 @@ const PARTS = [['Chords', 'chord'], ['Melody', 'mel'], ['Bass', 'bass'], ['Mel S
       R.check(mix.removed && mix.open && mix.patch && mix.mode==='mixer', 'the retired Mix synth route opens the part editor; Mix has two panes', JSON.stringify(mix));
       await page.click('#synth-ed .se-back');
       await page.evaluate(() => msxOpenFor('melgen')); await page.waitForTimeout(300);
-      R.check(await page.evaluate(() => studioSel()==='melseq' && document.getElementById('synth-ed-title').textContent.includes('Mel Seq')), 'a sound-picker link selects the requested Studio part and opens its editor');
+      R.check(await page.evaluate(() => studioSel()==='melseq' && document.getElementById('synth-ed-title').textContent.includes('Melody')), 'a sound-picker link selects the requested Studio part and opens its editor');
       await page.click('#synth-ed .se-back');
       // Free build.
       await page.evaluate(() => setModTier('free')); await page.waitForTimeout(500);

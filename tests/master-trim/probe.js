@@ -31,6 +31,8 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   await page.evaluate(() => {
     window.__posts = [];
     MODNAT.started = true; MODNAT.attached.chord = { port: {}, eng: {} };
+    // A part counts as native only when its voice is the native synth; the default chord voice no longer is, so say so here.
+    _modNativeCarries = function (p) { return p === 'chord'; };
     window.__origPost = _modNativePost;
     _modNativePost = function (part, m) { if (m && m.t === 'master') window.__posts.push({ i: m.i, v: m.v }); };
     _modNativeMasterSync(true);
@@ -78,7 +80,8 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   // The other nine master numbers still go out on a forced sync, in order.
   await page.evaluate(() => { window.__posts.length = 0; _modNativeMasterSync(true); });
   const idx = (await page.evaluate(() => window.__posts.map(p => p.i))).join(',');
-  check(idx === '0,1,2,3,4,5,6,7,8', 'a forced sync hands over all nine parameters', idx);
+  const want = await page.evaluate(() => MASTER_PARAMS.map((k, i) => i).join(','));
+  check(idx === want, 'a forced sync hands over every master parameter, in order', idx);
 
   check(errs.length === 0, 'no page errors', errs.join(' | '));
   await browser.close();

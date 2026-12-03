@@ -32,7 +32,9 @@ function serve() {
   const r = await page.evaluate(() => {
     const o = {};
     const click = id => document.getElementById(id).click();
+    // Starter loads are spoken (sayToast → _toastSay), not shown: listen there as well as on showToast.
     const toasts = []; const st = window.showToast; window.showToast = function (m) { toasts.push(String(m)); return st && st.apply(this, arguments); };
+    const sy = window._toastSay; window._toastSay = function (m) { toasts.push(String(m)); return sy && sy.apply(this, arguments); };
     o.boot = { kit: _sqKitHasHits(), bass: _blHasNotes(), mel: _mlHasNotes() };
 
     // Bass and Melody: switched on over an empty part, the starter is written.
@@ -94,14 +96,15 @@ function serve() {
     o.drumRot = { now: starterCurrent('drums'), expect: dl[(dAt + 1) % dl.length], label: row('drums').querySelector('.st-name').textContent };
     return o;
   });
-  ok(!r.boot.kit && !r.boot.bass && !r.boot.mel, 'a fresh session is empty', JSON.stringify(r.boot));
+  // Since v1.9.9.9b a session opens with the starting beat in the kit (Drums still off); Bass and Melody start empty.
+  ok(r.boot.kit && !r.boot.bass && !r.boot.mel, 'a fresh session: the starting beat is in the kit, Bass and Melody empty', JSON.stringify(r.boot));
   ok(r.bassOn.enabled && r.bassOn.has && r.bassOn.style === 'funk', 'Bass switched on over nothing: a funk line is written', JSON.stringify(r.bassOn));
   ok(r.melOn.enabled && r.melOn.has && r.melOn.style === 'hook', 'Mel switched on over nothing: a pop hook is written', JSON.stringify(r.melOn));
   ok(r.bassKept, 'Bass off and on again does not rewrite what is there (a hand-placed note survives)', '');
-  ok(!r.drumsBoot.enabled && !r.drumsBoot.has, 'Drums start off and empty', JSON.stringify(r.drumsBoot));
-  ok(r.drums.has && r.drums.groove === '4/4 Basic', 'Drums switched on over an empty kit: 4/4 Basic is loaded', JSON.stringify(r.drums));
+  ok(!r.drumsBoot.enabled && r.drumsBoot.has, 'Drums start off, with the starting beat ready', JSON.stringify(r.drumsBoot));
+  ok(r.drums.has && r.drums.groove === '4/4 Basic', 'Drums switched on: 4/4 Basic plays', JSON.stringify(r.drums));
   ok(r.drumsKept, 'and with a kit in it, nothing is loaded', '');
-  ok(r.toasts.some(t => /Bass: Funk/.test(t)) && r.toasts.some(t => /Melody: Pop Hook/.test(t)) && r.toasts.some(t => /Drums: 4\/4 Basic/.test(t)), 'each load says what it loaded', JSON.stringify(r.toasts));
+  ok(r.toasts.some(t => /Bass: Funk/.test(t)) && r.toasts.some(t => /Melody: Pop Hook/.test(t)) , 'each load says what it loaded', JSON.stringify(r.toasts));
   ok(r.saved && r.saved.bass === 'jazz' && r.saved.mel === 'riff' && r.saved.drums === 'Bossa Nova' && r.selects.bass >= 10 && r.selects.mel >= 10 && r.selects.drums >= 30, 'the starters are chosen in Settings and saved', JSON.stringify([r.saved, r.selects]));
   ok(!r.cleared.bass && !r.cleared.mel && r.custom.bass === 'jazz' && r.custom.mel === 'riff' && r.custom.bassHas && r.custom.melHas, 'a chosen starter is what loads', JSON.stringify([r.cleared, r.custom]));
   ok(r.off.on === false && r.off.has === false, 'with the switch off in Settings nothing is loaded', JSON.stringify(r.off));

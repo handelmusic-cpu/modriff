@@ -46,10 +46,12 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   // The page point of a cell: scroll the roll so it is on screen, then read where it is.
   const cellPoint = (id, step, row) => page.evaluate(([id, step, row]) => {
     const wrap = document.getElementById(id + '-pr'), cv = document.getElementById(id + '-pr-canvas');
+    // Each roll's own column width: PR_COL_W is whichever roll drew last, and aimed with it the bass touches went two cells left.
+    const cw = prColW(id, PR_ENGINES[id].steps());
     wrap.scrollIntoView({ block: 'center' });
-    wrap.scrollLeft = Math.max(0, step * PR_COL_W - 60); wrap.scrollTop = Math.max(0, row * PR_ROW_H - 100);
+    wrap.scrollLeft = Math.max(0, step * cw - 60); wrap.scrollTop = Math.max(0, row * PR_ROW_H - 100);
     const r = cv.getBoundingClientRect();
-    return { x: r.left + step * PR_COL_W + PR_COL_W / 2, y: r.top + PR_RULER_H + row * PR_ROW_H + PR_ROW_H / 2 };
+    return { x: r.left + step * cw + cw / 2, y: r.top + PR_RULER_H + row * PR_ROW_H + PR_ROW_H / 2 };
   }, [id, step, row]);
   const cellAt = ([id, step]) => page.evaluate(([id, step]) => { const c = PR_ENGINES[id].cell(step); return c && c.v ? c.note + (c.oct + 1) * 12 : null; }, [id, step]);
 
@@ -78,7 +80,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
     check(got === lo - row, part + ': a touch places the note on that step and pitch', got + ' expected ' + (lo - row));
     const edge = await page.evaluate(([id, step, row, p]) => {
       const m = (dx, dy) => { const h = prHit(id, { clientX: p.x + dx, clientY: p.y + dy }); return h && [h.step, h.midi]; };
-      const hi = PR_ENGINES[id].hi, hw = PR_COL_W / 2, hh = PR_ROW_H / 2;
+      const hi = PR_ENGINES[id].hi, hw = prColW(id, PR_ENGINES[id].steps()) / 2, hh = PR_ROW_H / 2;
       return { same: JSON.stringify(m(hw - 2, hh - 2)) === JSON.stringify([step, hi - row]) && JSON.stringify(m(-(hw - 2), -(hh - 2))) === JSON.stringify([step, hi - row]),
         up: m(0, -(hh + 2)), right: m(hw + 2, 0), hi };
     }, [id, step, row, p]);
@@ -99,7 +101,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   check(f.saved === '1', 'the number is saved', f.saved);
   check((await cellAt(['bl', 5])) !== null, 'the note placed at 200% is still there at 100%');
   await page.evaluate(() => gridZoomBy(1)); await page.waitForTimeout(200);
-  check(await page.evaluate(() => gridZoom() === 1.25 && PR_ROW_H === 28 && PR_COL_W > prColW('bl', 1) - 1), 'the + button steps the zoom up by a quarter');
+  check(await page.evaluate(() => gridZoom() === 1.25 && PR_ROW_H === 28), 'the + button steps the zoom up by a quarter');
   await page.evaluate(() => gridZoomSet(GRID_ZMIN)); await page.waitForTimeout(200);
   const lo = await page.evaluate(() => { const w = document.getElementById('bl-pr'); return { all: w.scrollHeight <= w.clientHeight + 1, row: PR_ROW_H }; });
   check(lo.all, 'at the smallest zoom every octave is in the box', JSON.stringify(lo));

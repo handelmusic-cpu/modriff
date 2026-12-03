@@ -78,7 +78,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   await boot('pro');
   await page.evaluate(() => { lvSet(LV_STD.concat(['mixer', 'synth'])); }); await page.waitForTimeout(1500);
   const o = await page.evaluate(() => ({ locked: document.querySelectorAll('.lv-locked').length, voices: document.querySelectorAll('#voices-grid-live').length, inLayout: LV_ORDER.indexOf('voices'),
-    strips: document.querySelectorAll('#lv-slots #lv-mixer-host .mix-strip:not(.mix-master)').length, chips: document.querySelectorAll('#lv-slots .lv-syn-part').length }));
+    strips: document.querySelectorAll('#lv-slots #lv-mixer-host :is(.mix-strip:not(.mix-master), .mixrow:not([data-mixrow=master]))').length, chips: document.querySelectorAll('#lv-slots .lv-syn-part').length }));
   check(o.locked === 0, 'owner: no lock tiles', o.locked);
   check(o.voices === 0 && o.inLayout < 0, 'owner: there is no Voices widget (Styles carries the Voice column); it is not one of the widgets Live offers', JSON.stringify(o));
   check(o.strips >= 8, 'owner: the Mixer widget has a strip per part', o.strips);
@@ -90,7 +90,7 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   check(mu.m && mu.on, 'Mixer: mute works from Live', JSON.stringify(mu));
   await page.evaluate(() => { document.querySelector('#lv-mixer-host [data-mixmute="chord"]').click(); });
   const g0 = await page.evaluate(() => (sqMixGainsW.bass == null ? 1 : sqMixGainsW.bass));
-  await page.evaluate(() => { const f = document.querySelector('#lv-mixer-host [data-mixmute="bass"]').closest('.mix-strip').querySelector('[role=slider]'); f.focus(); for (let i = 0; i < 5; i++) f.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); });
+  await page.evaluate(() => { const f = document.querySelector('#lv-mixer-host [data-mixmute="bass"]').closest('.mix-strip, .mixrow').querySelector('[role=slider]'); f.focus(); for (let i = 0; i < 5; i++) f.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); });
   const g1 = await page.evaluate(() => sqMixGainsW.bass);
   check(g1 < g0, "Mixer: a fader moves the part's level", g0.toFixed(3) + ' -> ' + g1.toFixed(3));
   const run1 = await page.evaluate(() => !!_mixMeterRaf);
