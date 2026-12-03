@@ -10767,7 +10767,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.8a</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.8b</span></div>
  </div>
 </div>
 
@@ -12255,7 +12255,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.8a</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.8b</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13469,7 +13469,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.8a';
+const MODRIFF_VERSION = '2.8.8b';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -15017,7 +15017,23 @@ function _modNativeSync(part, eng){
 // patch). The context is created on the first tap, so starting now puts the
 // route change before there is anything to click. The engine renders silence
 // until a part is attached, so idle it costs almost nothing.
-setTimeout(function(){ try{ if(modNativeAvailable()) modNativeStart(); }catch(e){} }, 0);
+// A refusal here (the scene was inactive for a moment at launch, the session would not activate, the hardware was
+// not ready) used to be final: this ran once, the parts stayed on Web Audio, and the engine only got another try if
+// a part's voice happened to be rebuilt. Now it asks again, a few times with a growing wait, and when one finally
+// lands the parts that were built in the meantime are handed over.
+function _modNativeBoot(n){
+ try{
+  if(!modNativeAvailable()) return;
+  modNativeStart().then(function(ok){
+   if(ok){
+    if(n > 0) try{ Object.keys(MODNAT.PART).forEach(function(p){ _modNativeSync(p); }); }catch(e){}
+    return;
+   }
+   if(n < 4) setTimeout(function(){ _modNativeBoot(n + 1); }, [1000, 2000, 4000, 8000][n]);
+  });
+ }catch(e){}
+}
+setTimeout(function(){ _modNativeBoot(0); }, 0);
 
 window.modNative = {
  available: modNativeAvailable,
@@ -25863,7 +25879,7 @@ function _syncAudioStateNote(){
  if(!audioCtx){ el.textContent = 'not started yet'; return; }
  const st = audioCtx.state;
  el.textContent = st === 'running'
-   ? (_audioDeaf ? 'says running, not sounding — restart' : 'running')
+   ? ((_audioDeaf || _ah.deaf) ? 'says running, not sounding — mending' : 'running'+(_ah.fixes ? ' (mended '+_ah.fixes+'×)' : ''))
    : st;
 }
 setInterval(_syncAudioStateNote, 2000);
@@ -25951,6 +25967,8 @@ function _inMicGrace(){ return Date.now() < _micGraceUntil; }
 function _armAudioRestart(){
  if(_audioDeaf) return;
  if(_inMicGrace()) return;
+ // In the app the health watch below mends this without anyone touching the screen; this only wakes it.
+ if(_inNativeApp() && _ahBudget()){ _ah.bad = Math.max(_ah.bad, 2); return; }
  _audioDeaf = true;
  _showAudioStalledBar(true, 'reload');
  const go = function(){
@@ -25961,6 +25979,85 @@ function _armAudioRestart(){
  document.addEventListener('pointerdown', go, true);
  document.addEventListener('keydown', go, true);
 }
+
+// ── Audio that mends itself ──────────────────────────────────────
+// Everything above waits for an event (the app came back, a note was asked for, a tap) and then, if the
+// context is dead, asks the player to tap and reloads. A first start that comes up silent has no event: the
+// context was made at the tap, it says "running" or "interrupted", the clock never moves, and nothing was
+// looking. "Restart audio" and the bar that says tap to restart were the only way out.
+//
+// This looks instead. Twice a second, while the page is visible, it asks whether the context's clock is
+// advancing, and when it is not it climbs a ladder without anyone being asked to do anything:
+//   2 bad samples (1 s)  resume() and a one-sample silent buffer, which WebKit sometimes needs to leave 'interrupted'
+//   5 bad samples        suspend(), then resume() and the same buffer: restarts the audio unit behind a deaf context
+//   9 bad samples        a context that says it is running and is not moving is beyond reviving: in the app, save
+//                        the session, reload, and come back through the splash on its own (the web view lets a
+//                        context start without a tap, mediaTypesRequiringUserActionForPlayback = []). Twice per two
+//                        minutes at most, so a machine that cannot make sound does not loop; after that the old bar
+//                        asks for the tap. A context that is only suspended or interrupted never reloads: that is
+//                        a phone call or Control Center, and it comes back by itself.
+// A sample taken after a gap of more than two seconds, while hidden, or while a mic is opening judges nothing:
+// the timer was frozen, not the audio.
+var _ah = { last:0, t:0, bad:0, fixes:0, deaf:false };
+var _AH_KEY = 'modo-audio-auto';          // sessionStorage {n, t, pending}: automatic rebuilds spent, and one waiting to be resumed
+function _ahState(){ try{ return JSON.parse(sessionStorage.getItem(_AH_KEY) || 'null') || {n:0,t:0,pending:false}; }catch(e){ return {n:0,t:0,pending:false}; } }
+function _ahBudget(){ var a=_ahState(); return (Date.now() - a.t > 120000) || a.n < 2; }
+function _ahLog(what){
+ try{ (window._audioHealthLog = window._audioHealthLog || []).push({at:new Date().toISOString().slice(11,23), what:what, ctx:audioCtx ? audioCtx.state : 'none'}); if(window._audioHealthLog.length > 30) window._audioHealthLog.shift(); console.warn('[audio health] '+what); }catch(e){}
+}
+function _ahKick(c, cycle){
+ var go = function(){
+  try{ c.resume().catch(function(){}); }catch(e){}
+  try{ var b=c.createBuffer(1,1,c.sampleRate), src=c.createBufferSource(); src.buffer=b; src.connect(c.destination); src.start(0); }catch(e){}
+ };
+ if(cycle){ try{ c.suspend().then(go, go); }catch(e){ go(); } } else go();
+}
+function _ahRebuild(why){
+ if(!_inNativeApp() || _inMicGrace() || !_ahBudget()) return false;
+ try{ if(typeof _smpRec !== 'undefined' && _smpRec) return false; }catch(e){}
+ var a=_ahState(), fresh = Date.now() - a.t > 120000;
+ try{ sessionStorage.setItem(_AH_KEY, JSON.stringify({n:fresh ? 1 : a.n+1, t:fresh ? Date.now() : a.t, pending:true})); }catch(e){ return false; }
+ _ahLog('rebuilding the audio context: '+why);
+ try{ showToast('Fixing audio…'); }catch(e){}
+ _reloadForAudio();
+ return true;
+}
+function _audioHealthTick(){
+ var c = audioCtx;
+ if(!c || c.state === 'closed'){ _ah.last = 0; _ah.bad = 0; return; }
+ var now = performance.now();
+ if(document.visibilityState !== 'visible' || _inMicGrace() || !_ah.last || now - _ah.last > 2000){
+  _ah.last = now; _ah.t = c.currentTime; _ah.bad = 0; return;
+ }
+ var dt = (now - _ah.last) / 1000, moved = c.currentTime - _ah.t;
+ _ah.last = now; _ah.t = c.currentTime;
+ if(c.state === 'running' && moved > dt * 0.25){
+  _ah.deaf = false;
+  if(_ah.bad >= 2){ _ah.fixes++; _ahLog('mended after '+_ah.bad+' samples'); _audioDeaf = false; _resyncEngines(); _duckAudio(false); if(window._disarmGestureResume) window._disarmGestureResume(); }
+  _ah.bad = 0; return;
+ }
+ _ah.bad++;
+ var deaf = c.state === 'running';
+ _ah.deaf = deaf;           // the old latch (_audioDeaf) is the tap-to-restart bar's own and must stay clear until it is armed
+ if(_ah.bad === 2) { _ahLog((deaf ? 'running but not moving' : 'not running ('+c.state+')')+': resume'); _ahKick(c, false); }
+ else if(_ah.bad === 5){ _ahLog('still '+(deaf ? 'not moving' : c.state)+': suspend and resume'); _ahKick(c, true); }
+ else if(_ah.bad === 9){
+  if(deaf){ if(!_ahRebuild('the clock is frozen')) _armAudioRestart(); }
+  else { _ahKick(c, false); if(typeof _armGestureResume === 'function') _armGestureResume(); }
+ }
+ else if(_ah.bad > 9 && _ah.bad % 4 === 0) _ahKick(c, false);
+}
+setInterval(function(){ try{ _audioHealthTick(); }catch(e){} }, 500);
+// Back from an automatic rebuild: go through the splash by itself, to where it was.
+window.addEventListener('load', function(){
+ setTimeout(function(){
+  var a = _ahState();
+  if(!a.pending || !_inNativeApp()) return;
+  try{ a.pending = false; sessionStorage.setItem(_AH_KEY, JSON.stringify(a)); }catch(e){}
+  _ahLog('resuming after a rebuild');
+  try{ unlockAudio(hasLastSession() ? 'resume' : 'blank'); }catch(e){}
+ }, 400);
+});
 
 // Locking the screen made the app squawk — a short high-pitched burp, then
 // silence. Nothing was scheduling it: iOS suspends the context mid-render, and
