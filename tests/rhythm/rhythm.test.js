@@ -256,7 +256,9 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   ok(ed.auditioning && ed.playhead >= 0 && ed.stoppedOnClose, 'audition runs on the clock with a playhead, and ends when the roll closes', JSON.stringify([ed.auditioning, ed.playhead, ed.stoppedOnClose]));
 
   // ── The Rhythm bar, with real taps ──
-  await page.evaluate(() => { document.body.classList.add('mode-basic'); try { lvMount(); } catch (e) { } switchTab('perform'); CR.on = false; CR.run = false; CR.latch = true; CR.chord = null; CR.key = 'strum'; CR.def = null; crSave(); crSyncUI(); window.__sent = []; window.modSend = m => { window.__sent.push(JSON.parse(JSON.stringify(m))); }; });
+  await page.evaluate(() => { document.body.classList.add('mode-basic'); try { lvMount(); } catch (e) { } switchTab('perform'); CR.on = false; CR.run = false; CR.latch = true; CR.chord = null; CR.key = 'strum'; CR.def = null; crSave(); crSyncUI(); window.__sent = []; window.modSend = m => { window.__sent.push(JSON.parse(JSON.stringify(m))); };
+    // Since v1.9 Live keeps the Rhythm bar in the Chords widget's own sheet (the widget's three-dot button): open it.
+    const sl = document.querySelector('#lv-slots .lv-slot[data-mod="chords"]'); if (sl) lvSheetOpen(sl); });
   await page.waitForTimeout(300);
   const bar0 = await page.evaluate(() => ({ exists: !!document.getElementById('cr-bar'), on: document.getElementById('cr-on').textContent, name: document.getElementById('cr-name').textContent, latch: document.getElementById('cr-latch').getAttribute('aria-pressed'),
     mapOn: document.getElementById('cr-on').dataset.map, visible: document.getElementById('cr-on').getBoundingClientRect().width > 0 }));
@@ -264,11 +266,14 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   await page.click('#cr-on');
   const armed = await page.evaluate(() => ({ txt: document.getElementById('cr-on').textContent, run: CR.run, on: CR.on }));
   ok(armed.txt === 'Tap a chord' && armed.on && !armed.run, 'switched on with no chord yet, it says Tap a chord and waits', JSON.stringify(armed));
+  // The sheet sits over the pads: close it to play, as a player would, and open it again for the bar's other buttons.
+  await page.evaluate(() => lvSheetClose()); await page.waitForTimeout(200);
   const pad = await page.evaluate(() => { const b = document.querySelector('#chords-diatonic > *').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
   await page.mouse.move(pad.x, pad.y); await page.mouse.down(); await page.waitForTimeout(120); await page.mouse.up();
   await page.waitForTimeout(1500);
   const played = await page.evaluate(() => ({ txt: document.getElementById('cr-on').textContent, run: CR.run, cls: document.getElementById('cr-on').className, chords: window.__sent.filter(m => m.kind === 'chord' && m.part === 'chord').length, root: CR.chord && CR.chord.root }));
   ok(played.run && played.txt === 'Playing' && /run/.test(played.cls) && played.chords >= 4, 'tapping a chord pad starts the rhythm on it (a real tap on a real pad)', JSON.stringify(played));
+  await page.evaluate(() => lvSheetOpen(document.querySelector('#lv-slots .lv-slot[data-mod="chords"]'))); await page.waitForTimeout(200);
   await page.click('#cr-latch');
   const hold = await page.evaluate(() => ({ latch: CR.latch, pressed: document.getElementById('cr-latch').getAttribute('aria-pressed') }));
   ok(!hold.latch && hold.pressed === 'false', 'Latch toggles', JSON.stringify(hold));
@@ -281,9 +286,13 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   await page.evaluate(() => [...document.querySelectorAll('.modal-overlay .ll-act')].find(b => b.firstChild.textContent === 'Bossa').click());
   const chosen = await page.evaluate(() => ({ key: CR.key, on: CR.on, name: document.getElementById('cr-name').textContent, saved: JSON.parse(localStorage.getItem('modo-chord-rhythm')) }));
   ok(chosen.key === 'bossa' && chosen.on && chosen.name === 'Bossa' && chosen.saved.key === 'bossa' && chosen.saved.on, 'choosing a rhythm arms it, names it and keeps it for next time', JSON.stringify(chosen));
-  await page.click('#cr-draw'); await page.waitForTimeout(200);
-  const roll = await page.evaluate(() => ({ open: !!document.querySelector('.rhy-sheet'), hits: [...document.querySelectorAll('.rhy-sheet .rhy-hint')].map(h => h.textContent)[0] }));
-  ok(roll.open, 'Draw opens the roll on the rhythm the pads use', JSON.stringify(roll));
+  // Edit rhythm takes the player to Studio's rhythm builder, the one roll the pads use (6.0t); the sheet roll is for a fresh rhythm.
+  await page.click('#cr-draw'); await page.waitForTimeout(500);
+  const builder = await page.evaluate(() => { const r = document.getElementById('crh-roll'); return { shown: !!(r && r.offsetParent), studio: !document.body.classList.contains('mode-basic') }; });
+  ok(builder.shown, 'Edit rhythm opens Studio\'s rhythm builder', JSON.stringify(builder));
+  await page.evaluate(() => crEditOpen(true)); await page.waitForTimeout(200);
+  const roll = await page.evaluate(() => ({ open: !!document.querySelector('.rhy-sheet') }));
+  ok(roll.open, 'a fresh rhythm opens the roll', JSON.stringify(roll));
   await page.evaluate(() => [...document.querySelectorAll('.rhy-sheet button')].find(b => b.textContent === 'Save').click());
   const used = await page.evaluate(() => ({ key: CR.key, custom: /^u:/.test(CR.key) || CR.key === 'bossa', def: !!CR.def || CR.key === 'bossa' }));
   ok(used.custom, 'Save in the pads\' roll sets the chord rhythm', JSON.stringify(used));
@@ -291,6 +300,7 @@ const near = (a, b, e) => Math.abs(a - b) < (e || 1e-6);
   // The roll opened from Song Build fires that chord, not the last one tapped.
   const sb = await page.evaluate(async () => {
     const o = {};
+    document.querySelectorAll('.rhy-sheet .ll-cancel').forEach(b => b.click());   // a roll left open above would be found first
     const slot = { rootM: 62, triadQ: 1, type7: 'min7', ext: 'triad', bars: 1, beats: 0, eighths: 0, label: 'Dm', bassNote: 57 };
     CR.chord = { root: 60, intvs: [0, 4, 7] };
     sbDrawRhythm(slot, () => { });

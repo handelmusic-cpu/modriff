@@ -15,6 +15,8 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), path=require(
   const check=(ok,name)=>{console.log(`${ok?'PASS':'FAIL'} ${name}`);assert(ok,name);};
   const nativeSettings=async page=>{
     await page.evaluate(async()=>{
+      // The unlock screen covers the page until a choice is tapped; unlockAudio alone no longer dismisses it.
+      const u=document.querySelector('#unlock-choices button'); if(u){ u.click(); await new Promise(r=>setTimeout(r,800)); }
       await unlockAudio('blank');
       window.Capacitor={isNativePlatform:()=>true};
       _syncBackgroundAudio();openSettings();if(!ssOpen.global)toggleSS('global');

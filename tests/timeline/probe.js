@@ -79,18 +79,19 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
           const cc = [...row.querySelectorAll('.tl-col')];
           const total = cc.reduce((a, c) => a + parseFloat(c.style.flexGrow), 0);
           cc.forEach(c => { const w = c.getBoundingClientRect().width; minW = Math.min(minW, w); const want = (rr.width - 2 * (cc.length - 1)) * parseFloat(c.style.flexGrow) / total; worst = Math.max(worst, Math.abs(w - want)); prop++; });
-          const bars = parseInt(card.querySelector('.tl-meta').textContent, 10);
-          if (![1, 2, 4, 8].includes(bars)) barsOK = false;
+          // "6 of 8 bars" (chords stop short of the card, v6.9.9.9.9.9.7): the card's size is the number after "of".
+          const mt = card.querySelector('.tl-meta').textContent, bars = parseInt((mt.match(/of\s+(\d+)/) || [, mt])[1], 10);
+          if (![1, 2, 4, 8].includes(bars)) { barsOK = false; (window.__badBars = window.__badBars || []).push(card.querySelector('.tl-meta').textContent.trim()); }
         });
       });
       const words = cols.filter(c => c.querySelector('.tl-words').textContent.trim()).length;
       const named = cols.filter(c => /words: /.test(c.getAttribute('aria-label') || '')).length;
-      return { cols: cols.length, order, worst: Math.round(worst * 10) / 10, over, minW: Math.round(minW), barsOK, cards, words, named, tilesLeft: chart.querySelectorAll('.songs-chord-btn').length, docW: document.documentElement.scrollWidth };
+      return { cols: cols.length, order, worst: Math.round(worst * 10) / 10, over, minW: Math.round(minW), barsOK, cards, words, named, tilesLeft: chart.querySelectorAll('.songs-chord-btn').length, docW: document.documentElement.scrollWidth, badBars: (window.__badBars || []).slice(0, 6) };
     });
     check(g.cols === made.slots && g.cols === made.tiles, name + ': one column per chord, as many as the tiles', JSON.stringify([g.cols, made.slots, made.tiles]));
     check(g.order, name + ': columns are in slot order inside each section block');
     check(g.worst <= 1.5, name + ': each width is proportional to its beats (worst error ' + g.worst + ' px)');
-    check(g.over === 0 && g.docW <= 430 && g.barsOK, name + ': no card runs off the edge, and each is 1, 2, 4 or 8 bars', JSON.stringify([g.over, g.docW, g.barsOK]));
+    check(g.over === 0 && g.docW <= 430 && g.barsOK, name + ': no card runs off the edge, and each is 1, 2, 4 or 8 bars', JSON.stringify([g.over, g.docW, g.barsOK, g.badBars]));
     check(g.words === made.lyr && g.named === g.words, name + ': words show under their chord and are in its name (' + g.words + ' of ' + g.cols + ' chords)', JSON.stringify([g.words, made.lyr, g.named]));
     if (made.ln) check(g.cards >= made.ln, name + ': a new card at each line start (' + made.ln + ' starts, ' + g.cards + ' cards)', g.cards);
     console.log('     ' + name + ': ' + g.cols + ' chords on ' + g.cards + ' cards, narrowest column ' + g.minW + ' pt');

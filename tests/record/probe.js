@@ -102,9 +102,13 @@ const check = (ok, what, got) => { console.log((ok ? 'PASS ' : 'FAIL ') + what +
   check(al.always && al.stems && al.stored === '1' && /ON/.test(al.btn) && /ON/.test(al.chip), 'Always bounce stems on: Stems comes on, the setting is kept, the buttons say so', JSON.stringify(al));
   await page.evaluate(() => { toggleStemExport(); });
   check(await page.evaluate(() => exportStems), 'with Always on, switching Stems off before a take is refused (it would come back on as the take starts)');
+  // Stopping a take stops the band (v2.0b: the take ends once the sound dies), so start it again or the next take is silent.
+  await page.evaluate(() => { if (!isAnythingPlaying()) ftPlayStop(); }); await page.waitForTimeout(600);
   await page.evaluate(() => { window.__files = []; document.getElementById('ft-rec-ring').click(); }); await page.waitForTimeout(2200);
   const withStems = await page.evaluate(() => ({ rec: _isRecording, taps: _stemTaps.length, stems: exportStems }));
   await page.evaluate(() => { document.getElementById('ft-rec-ring').click(); }); await idleWait(page);
+  // A take with stems is handed over after the last stem is written, some time after recording stops: wait for the files.
+  await page.waitForFunction(() => window.__files.length > 0, null, { timeout: 15000 }).catch(() => {});
   const files = await page.evaluate(() => window.__files.slice());
   check(withStems.rec && withStems.taps > 0, 'the next take started with stem taps running', JSON.stringify(withStems));
   check(files.filter(n => /\.wav$/.test(n)).length > 1, 'the take wrote the mix and at least one stem', files.join(', '));

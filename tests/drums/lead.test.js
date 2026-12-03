@@ -46,7 +46,7 @@ function rawDecode(file) {
   const r = cp.spawnSync('ffmpeg', ['-v', 'error', '-flags2', '+skip_manual', '-i', path.join(root, file), '-f', 'f32le', '-ac', '1', '-'], { maxBuffer: 1 << 28 });
   return Buffer.from(r.stdout).toString('base64');
 }
-const RAW_FILES = ['samples/hiphop/kick.mp3', 'samples/hiphop/hat.mp3', 'samples/hiphop/snare.mp3', 'samples/rock/kick.mp3', 'samples/beatbox-g/kick3.mp3', 'samples/808/kick.mp3'];
+const RAW_FILES = ['samples/hiphop/kick.mp3', 'samples/hiphop/hat.mp3', 'samples/hiphop/snare.mp3', 'samples/rock/kick.mp3', 'samples/beatbox-g/kick3.mp3', 'samples/analog1/kick.mp3'];  // the analog kit replaced samples/808 (v6.9.9.9.9.9.9.9.9.5)
 
 (async () => {
   const srv = await serve();
@@ -121,7 +121,10 @@ const RAW_FILES = ['samples/hiphop/kick.mp3', 'samples/hiphop/hat.mp3', 'samples
     o.factory = { hhKick: fk ? lead(fk) : 'missing', rkKick: rk ? lead(rk) : 'missing' };
     await psLoopSetEnsure('Samba Loops');   // a lazy set: only built when someone asks for it
     const el = SMP_BUF['factory:sl-pandeiro'];
-    o.loop = { pandeiro: el ? lead(el) : 'missing' };
+    // A loop is never trimmed: what the Sampler holds starts and lasts exactly as the file decoded plainly does.
+    // (This loop's first hit sits at the top of the file; there is no rest to keep, so compare, not threshold.)
+    const fd = await getCtx().decodeAudioData(await (await fetch('samples/loops/samba/pandeiro.mp3')).arrayBuffer());
+    o.loop = { pandeiro: el ? lead(el) : 'missing', file: lead(fd), durDiff: el ? Math.abs(el.duration - fd.duration) : null };
     return o;
   }, raw);
 
@@ -161,7 +164,7 @@ const RAW_FILES = ['samples/hiphop/kick.mp3', 'samples/hiphop/hat.mp3', 'samples
 
   ok(r.sq.played && r.sq.found && r.sq.offset === 0 && r.sq.bufLead < 1.1, 'sqSample starts the trimmed buffer at offset 0', JSON.stringify(r.sq));
   ok(typeof r.factory.hhKick === 'number' && r.factory.hhKick < 1.1 && r.factory.rkKick < 1.1, 'Sampler factory kicks open on the beat (' + JSON.stringify(r.factory) + ')', JSON.stringify(r.factory));
-  ok(typeof r.loop.pandeiro === 'number' && r.loop.pandeiro > 150, 'a loop keeps its opening rest (pandeiro loop ' + r.loop.pandeiro + ' ms)', JSON.stringify(r.loop));
+  ok(typeof r.loop.pandeiro === 'number' && Math.abs(r.loop.pandeiro - r.loop.file) < 0.5 && r.loop.durDiff < 0.002, 'a loop is not trimmed (pandeiro starts ' + r.loop.pandeiro + ' ms in, as the file does)', JSON.stringify(r.loop));
   ok(errs.length === 0, 'no page errors', errs.join(' | '));
 
   await browser.close(); srv.close();
