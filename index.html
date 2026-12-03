@@ -10767,7 +10767,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.7</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.8</span></div>
  </div>
 </div>
 
@@ -12255,7 +12255,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.7</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.8</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13469,7 +13469,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.7';
+const MODRIFF_VERSION = '2.8.8';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -15762,7 +15762,7 @@ var PARAMS = [
  {part:'chord',  name:'subSampled', read:function(){ return chordSubOnSmp; }},
  {part:'chord',  name:'subLevel',   read:function(){ return chordSubLevel; }},
  {part:'chord',  name:'subWave',    read:function(){ return chordSubWave; }},
- {part:'chord',  name:'glide',      read:function(){ return chordGlideOn; }},
+ {part:'chord',  name:'glide',      read:function(){ return chordGlideOn && chordGlideAllowed(); }},
  {part:'chord',  name:'glideTime',  read:function(){ return chordGlideTime; }},
  {part:'mel',    name:'attack',     read:function(){ return _pSlider('mel-attack'); }},
  {part:'mel',    name:'release',    read:function(){ return _pSlider('mel-decay'); }},
@@ -39222,7 +39222,9 @@ function syncVaryUI(){
 }
 // Glide: the switch and its time. The time slider is dead while Glide is off,
 // the way Strum's length is.
+function chordGlideAllowed(){ return typeof modAllows!=='function' || modAllows('polyGlide'); }
 function toggleChordGlide(){
+ if(!chordGlideAllowed()) return freeBlocked('Chord Glide','studio');
  chordGlideOn = !chordGlideOn;
  syncGlideUI();
 }
@@ -39231,10 +39233,13 @@ function setChordGlideTime(v){
  syncGlideUI();
 }
 function syncGlideUI(){
+ // Painted as it sounds: a saved Glide without the pack reads OFF and locked.
+ const ok=chordGlideAllowed(), on=chordGlideOn && ok;
  const b=document.getElementById('glide-btn');
- if(b){ b.textContent='Glide: '+(chordGlideOn?'ON':'OFF'); b.classList.toggle('active', chordGlideOn); }
+ if(b){ b.textContent='Glide: '+(on?'ON':'OFF'); b.classList.toggle('active', on);
+  if(typeof modLockEl==='function') modLockEl(b, !ok, 'studio'); }
  const sl=document.getElementById('glide-time');
- if(sl){ sl.value=Math.round(chordGlideTime*1000); sl.disabled=!chordGlideOn; }
+ if(sl){ sl.value=Math.round(chordGlideTime*1000); sl.disabled=!on; }
  const lv=document.getElementById('glide-val'); if(lv) lv.textContent=Math.round(chordGlideTime*1000)+'ms';
 }
 function shiftOct(d){
@@ -78901,7 +78906,7 @@ const MODULE_COPY = {
   bullets:['Chart import: a whole playlist at once','A practice library that doesn’t use your song slots','Speed trainer: the tempo steps up each chorus','Next key: the chart moves through all twelve keys','Loop bars: repeat the hard bars until they’re right',
            'Timeline: chords and words on the beats','Stage: the song full screen, big enough to read from a stand'] },
  studio:   { name:'Studio Pack', line:'EQ, sound shaping, Play in, Arrange, stems',
-  bullets:['EQ on every part and the master: five bands, filters at 12 or 24 dB','Sound shaping: filter, attack, release, reverb and voice tone','Play in: write a part with your keys or a MIDI keyboard','Arrange: a different line for every chord',
+  bullets:['EQ on every part and the master: five bands, filters at 12 or 24 dB','Sound shaping: filter, attack, release, reverb, voice tone and chord glide','Play in: write a part with your keys or a MIDI keyboard','Arrange: a different line for every chord',
            'Capture and export stems','Bounce takes of any length: free stops at 30 seconds','Full-length MIDI export','Unlimited saved songs and sections','Full Live mode: more modules, rearrange your layout'] }
 };
 const BUNDLE_COPY = {
@@ -78952,6 +78957,11 @@ const FREE_LIMITS = {
   playIn:       false,   // Play in: keys, MIDI or the home row written into a roll or the drum grid (noteInputArm)
   eq: false,             // the EQ on every part and the master: five bands on a strip, six on the master, filters at 12 or 24 dB. The controls only; a saved EQ keeps sounding
   soundShaping: false,   // a part's Filter, Attack, Release, Reverb and the five voice-tone knobs (Tone, Reso, Sweep, Width, Drift)
+  // Polyphonic glide: the chords' Glide, every note of the next chord sliding in from
+  // the last one's (owner, 2.8.8). The solo's glide is one note at a time and stays
+  // free, as does the Melody Seq's (it slides single notes only). A saved Glide is
+  // kept and plays without the slide until the pack is held (chordGlideAllowed).
+  polyGlide:    false,
   stepsUnlinked: false,  // a step length per generator instead of one for all
   auxLayer:     false,   // the Aux drum channel (the kit on it is a kit like any other)
   iRealBatch:   false,   // a playlist at once; free takes one chart per import
@@ -78993,7 +79003,7 @@ const FEATURE_MODULE = {
   samples:'sampler', sampler:'sampler', padBanks:'sampler',
   stemExport:'studio', fullMidiExport:'studio', liveLayout:'studio', liveMixer:'studio',
   liveRolls:'groove', liveSynth:'synth',
-  arrange:'studio', playIn:'studio', soundShaping:'studio', eq:'studio', stepsUnlinked:'groove', auxLayer:'groove', drumKits:'groove', drumGrooves:'groove',
+  arrange:'studio', playIn:'studio', soundShaping:'studio', polyGlide:'studio', eq:'studio', stepsUnlinked:'groove', auxLayer:'groove', drumKits:'groove', drumGrooves:'groove',
   bassStyles:'groove', melodyStyles:'groove', arpRates:'groove', meters:'groove', tempoStops:'groove', tapTempo:'groove',
   iRealBatch:'practice', practiceTrainer:'practice', timeline:'practice', stage:'practice'
 };
@@ -80468,6 +80478,8 @@ function freeApplyLimits(){
   }catch(e){}
   try{ tuningSync(); }catch(e){}   // the Pure switch locks and unlocks with the Theory Pack
   try{ soundShapingSync(); }catch(e){}   // the sound-shaping sliders lock and unlock with the Studio Pack
+  // Chord Glide too, and the engines hear it now, not at the next setting change.
+  try{ syncGlideUI(); if(typeof modParamsFlush==='function') modParamsFlush(); }catch(e){}
   // Drum kits.
   document.querySelectorAll('#sq-machineRow .sq-mbtn').forEach(b=>{
    modLockEl(b, !freeAllowsKit((b.dataset.mach||'').trim()), 'groove');
