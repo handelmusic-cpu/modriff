@@ -1972,6 +1972,13 @@ html body.tour-open.mode-basic #page-perform #lv-slots :is(#chords-modal-wrap, #
 @property --mel-fade-l { syntax:'<length>'; inherits:false; initial-value:0px; }
 @property --mel-fade-r { syntax:'<length>'; inherits:false; initial-value:0px; }
 .mel-keys-host { position:relative; width:100%; min-width:0; max-width:100%; flex:0 0 auto; }
+/* The range bar: the track is the whole strip, the lit window the keys on
+   screen. 22px of height for a thumb to land on, drawn 8px thick. */
+.mel-range { position:relative; height:22px; margin:0 3px 2px; touch-action:none; cursor:grab; }
+.mel-range::before { content:''; position:absolute; left:0; right:0; top:7px; height:8px; border-radius:4px; background:var(--play-surf); border:1px solid var(--play-edge); box-sizing:border-box; }
+.mel-range-win { position:absolute; top:5px; height:12px; left:0; width:30%; border-radius:6px; background:color-mix(in srgb, var(--mel-c) 55%, transparent); border:1px solid var(--mel-c); box-sizing:border-box; pointer-events:none; }
+.mel-range.dragging { cursor:grabbing; }
+.mel-range[hidden] { display:none; }
 /* No edge arrows on the strip (6.0t added them, 6.9.9.9.9.9.9.7f took them out): the octave stepper above the keys and a swipe along the strip
    reach every note, and the arrows sat over the outermost keys. */
 .mel-keys { display:flex; gap:4px; flex:0 0 auto; padding:3px 3px 6px; flex-wrap:nowrap;
@@ -1988,14 +1995,11 @@ html body.tour-open.mode-basic #page-perform #lv-slots :is(#chords-modal-wrap, #
  display:flex; align-items:flex-end; justify-content:center;
  padding-bottom:8px; transition:all .07s; cursor:pointer;
  position:relative; overflow:hidden;
- /* pan-x, not none. The strip has always been a horizontal scroller, but every
-    key told the browser "this gesture is mine" — so a swipe only scrolled if
-    it happened to start in the 4px gap between two keys, which is why reaching
-    the top of the range felt like it only sometimes worked. Horizontal now
-    belongs to the scroller (smooth, with momentum, for free) and vertical
-    stays ours, which is the axis Touch Mod reads. Sliding off a key cancels
-    its pointer, so the note stops as your finger leaves it. */
- touch-action:pan-x;
+ /* none: the whole gesture is the key's. pan-x gave the sideways half to the
+    scroller, which cancelled the key's pointer as soon as a finger moved
+    along the strip — the note stopped mid-slide. A slide now plays across the
+    keys (melSlideKey) and the range bar above them scrolls. */
+ touch-action:none;
  box-shadow:0 2px 8px rgba(0,0,0,.3);
 }
 /* The Melody panel's instructions — the Touch Mod effect's one-line how-to
@@ -8939,6 +8943,12 @@ html body.mode-basic #page-perform #lv-slots .lv-slot.lv-sheet[data-mod="fx"] .f
 .lv-q-lbl { font:700 .55rem 'Outfit',sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); padding:0 2px; }
 .lv-q-b { flex:1 1 auto; min-width:44px; min-height:44px; padding:0 12px; border:1px solid var(--border2); background:var(--surf2); color:var(--text); border-radius:var(--r-sm); font:600 .62rem 'Outfit',sans-serif; letter-spacing:.03em; text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; touch-action:manipulation; }
 .lv-q-b[hidden] { display:none; }
+.lv-q-grp { flex:1 1 0; min-width:max-content; display:flex; align-items:center; gap:6px; }
+.lv-q-grp > .lv-q-b { flex:1 1 0; padding:0 8px; }
+.lv-q-grp > .lv-q-val { min-width:40px; flex:0 0 auto; }
+.lv-q-seg { gap:0; }
+.lv-q-seg > .lv-q-b:not(:last-child) { border-top-right-radius:0; border-bottom-right-radius:0; }
+.lv-q-seg > .lv-q-b + .lv-q-b { border-top-left-radius:0; border-bottom-left-radius:0; margin-left:-1px; }
 .lv-q-b.active { border-color:var(--pc, var(--accent)); color:var(--pc, var(--accent)); background:color-mix(in srgb, var(--pc, var(--accent)) 14%, var(--surf2)); }
 .lv-q-b.down { transform:scale(.97); border-color:var(--pc, var(--accent)); }
 .lv-q-b:disabled { opacity:.4; }
@@ -10746,7 +10756,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.5c</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.6</span></div>
  </div>
 </div>
 
@@ -11461,6 +11471,12 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <span class="rec-here-dot"></span><span id="rec-here-txt">Recording</span><span class="rec-here-x">Stop</span>
  </button>
  <div class="mel-keys-host">
+ <!-- Where the keys are along their four octaves, and the way to move them:
+      the keys keep a sideways slide for playing (melSlideKey), so scrolling
+      is here. Drag the window, or tap where to go. -->
+ <div class="mel-range" id="mel-range" role="scrollbar" aria-orientation="horizontal" aria-controls="melody-keys" aria-label="Move along the keys">
+ <div class="mel-range-win" id="mel-range-win"></div>
+ </div>
  <div class="mel-keys-wrap">
  <div class="mel-keys" id="melody-keys"></div>
  </div>
@@ -11552,7 +11568,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
   </div>
   <div class="row" style="margin-top:4px">
    <button class="tb" id="mel-mono-btn" data-melmode onclick="toggleMelMono()" title=""Poly: every key sounds. Mono: one note at a time, the newest key wins and it slides from note to note over the glide time">Mode: Poly</button>
-   <div class="sg"><div class="sl">Glide time</div><input type="range" id="mel-glide-time" data-melglidetime min="0" max="1000" step="10" value="120" disabled oninput="setMelGlideTime(this.value)"><div class="sv" id="mel-glide-val" data-melglideval>120ms</div></div>
+   <div class="sg"><div class="sl">Glide time</div><input type="range" id="mel-glide-time" data-melglidetime min="0" max="1000" step="10" value="60" disabled oninput="setMelGlideTime(this.value)"><div class="sv" id="mel-glide-val" data-melglideval>60ms</div></div>
   </div>
   <div class="row" style="margin-top:4px">
    <button class="tb" id="solfeige-btn" onclick="toggleSolfege()">Do Re Mi Labels: OFF</button>
@@ -12228,7 +12244,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.5c</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.6</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13145,7 +13161,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
   <div class="ac-inline-row" data-acrow="behave">
    <button class="bl-genbtn" type="button" data-melmode onclick="toggleMelMono()" title="Auto: single notes slide into each other, a step with more than one note plays as a chord. Mono: one note at a time. Poly: every note, no slide">Mode: Auto</button>
    <button class="bl-genbtn" type="button" data-melglide onclick="toggleMelGlide()" title="Slide from note to note — longer for a bigger leap. Off in Poly and across a chord">Glide</button>
-   <div class="sg ml-glide-sg"><div class="sl">Glide time</div><input type="range" data-melglidetime min="0" max="1000" step="10" value="120" disabled oninput="setMelGlideTime(this.value)"><div class="sv" data-melglideval>120ms</div></div>
+   <div class="sg ml-glide-sg"><div class="sl">Glide time</div><input type="range" data-melglidetime min="0" max="1000" step="10" value="60" disabled oninput="setMelGlideTime(this.value)"><div class="sv" data-melglideval>60ms</div></div>
    <span class="bl-pl pf-info" style="font-size:max(.4rem,10.5px);color:var(--muted)">Auto: one voice that slides; a chord plays poly</span>
   </div>
   <!-- See the bass page — same row, same meaning. -->
@@ -13442,7 +13458,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.5c';
+const MODRIFF_VERSION = '2.8.6';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -24099,8 +24115,13 @@ function lvQSpec(m){
    [{sel:'#chord-voice-panel .cv-oct-row .tg:last-child > button:first-of-type', label:'Oct−'}, {val:'#oct-disp'}, {sel:'#chord-voice-panel .cv-oct-row .tg:last-child > button:last-of-type', label:'Oct+'}],
    [{sel:'#cr-pick', fmt:function(e){ var n=e.querySelector('.cr-name'); return 'Rhythm: '+(n?n.textContent.trim():''); }}, {sel:'#cr-on', fmt:function(e){ return e.textContent.trim(); }, wide:1}, {sel:'#cr-latch', label:'Keep playing'}]
   ]};
+  // The voice has a row to itself: beside it the octave stepper wrapped and
+  // left Oct+ alone on a line. The stepper and the Keys | Strip switch share
+  // the next row, two groups of the same width.
   case 'melody': return {k:'melody', part:'mel', rows:[
-   [{sel:snd('#pf-mel-lbl'), fmt:cur, pre:'Voice', pick:1}, {sel:'.mel-ctl-row > .mel-octbtn', label:'Oct−'}, {val:'#mel-oct-disp'}, {sel:'#mel-oct-disp + .mel-octbtn', label:'Oct+'}],
+   [{sel:snd('#pf-mel-lbl'), fmt:cur, pre:'Voice', pick:1}],
+   [{group:[{sel:'.mel-ctl-row > .mel-octbtn', label:'Oct−'}, {val:'#mel-oct-disp'}, {sel:'#mel-oct-disp + .mel-octbtn', label:'Oct+'}]},
+    {group:[{sel:'#mel-keys-btn', label:'Keys'}, {sel:'#mel-bend-btn', label:'Strip'}], seg:1}],
    [{sel:'#hold-btn', label:'Hold'}, {sel:'#mel-glide-btn', label:'Glide'}, {sel:'#tmod-toggle', label:'Touch Mod'}]
   ]};
   case 'pads': return {k:'smp', part:'sampler', rows:[
@@ -24154,7 +24175,10 @@ function lvQShow(slot, open){
  var find = function(sel){ return typeof sel==='function' ? sel(slot) : (slot.querySelector(sel) || document.querySelector(sel)); };
  spec.rows.forEach(function(row){
   var r = document.createElement('div'); r.className = 'lv-q-row'; panel.appendChild(r);
-  row.forEach(function(it){
+  var put = function(it, r){
+   // A group keeps its items together on one line when the row wraps; seg
+   // draws it as one switch.
+   if(it.group){ var gq = document.createElement('div'); gq.className = 'lv-q-grp'+(it.seg ? ' lv-q-seg' : ''); r.appendChild(gq); it.group.forEach(function(x){ put(x, gq); }); return; }
    if(it.lbl){ var l = document.createElement('span'); l.className = 'lv-q-lbl'; l.textContent = it.lbl; r.appendChild(l); return; }
    if(it.val){ var v = document.createElement('span'); v.className = 'lv-q-val'; r.appendChild(v); items.push({it:it, el:v, val:true}); return; }
    var b = document.createElement('button'); b.type = 'button'; b.className = 'tb lv-q-b'+(it.wide ? ' lv-q-wide' : '');
@@ -24171,7 +24195,8 @@ function lvQShow(slot, open){
     });
    }
    r.appendChild(b); items.push({it:it, el:b});
-  });
+  };
+  row.forEach(function(it){ put(it, r); });
  });
  var go = document.createElement('button'); go.type = 'button'; go.className = 'lv-q-studio';
  go.innerHTML = '<span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -28430,10 +28455,86 @@ function _msxReverbOff(part, v){
 // values the engine is handed.
 function _msxMelVoice(part, v){
  if(part!=='mel') return;
+ // The Strip glides up to two octaves from the note it starts on, and on a
+ // mõdSynth voice that glide is the engine's bend (_msxStripGlide). The wheel
+ // and C/V convert cents through whatever range this is, so they bend as far
+ // as they always did.
+ if(MS.PARAM['voice.bendUp']){ v['voice.bendUp']=24; v['voice.bendDown']=24; }
+ _msxTouchLfo(v);
  var m=_wp('mel.mono');
  if(m==null || !MS.PARAM['voice.mode']) return;
  v['voice.mode'] = m ? 'legato' : 'poly';
  if(m){ if(MS.PARAM['voice.glide']) v['voice.glide'] = +_wp('mel.glideTime')||0; if(MS.PARAM['voice.glideAuto']) v['voice.glideAuto'] = 0; }
+}
+// ── Touch Mod on a mõdSynth melody ──
+// buildMelMod's filter sits after the note's gain, and a mõdSynth note's gain
+// carries a silent stand-in (msxVoice): the patch is heard from the engine's
+// own output. So on a mõdSynth voice Touch Mod moved nothing at all, and the
+// patch everybody plays it on is a mõdSynth one. Here the finger reaches the
+// engine instead: each note's height is its own touch (engine.touch, read by
+// that voice alone as Aftertouch — a chord's notes each follow their finger),
+// and these rows, added after the patch's own, say what touch moves.
+// Amounts are y*Depth at the top of the key, as on the web chain.
+var MSX_TOUCH_LFO = {bright:0.12, wah:0.14, vib:1, trem:1, morph:0.14};
+function _msxTouchWants(){
+ if(!_wp('mel.mod') || !(+_wp('mel.modDepth')>0)) return null;
+ var dest=_wp('mel.modDest'); if(!MSX_TOUCH_LFO[dest]) dest='wah';
+ var hz=melModHz(dest, +_wp('mel.modRate')||0), speed=_wp('mel.modAxis')==='speed';
+ return {dest:dest, d:Math.min(1,+_wp('mel.modDepth')), hz:hz, speed:speed, lfo:speed || hz>0};
+}
+// LFO 3 is Touch Mod's oscillator, unless the patch has a use for it: three
+// factory patches do, and theirs is left alone (no LFO movement then).
+function _msxPatchUsesLfo3(v){
+ for(var i=1;i<=MS.MATRIX_SLOTS;i++) if(v['mtx'+i+'.src']==='lfo3' || v['mtx'+i+'.via']==='lfo3') return true;
+ return false;
+}
+function _msxTouchLfo(v){
+ var w=_msxTouchWants();
+ if(!w || !w.lfo || _msxPatchUsesLfo3(v) || !MS.PARAM['lfo3.rate']) return;
+ v['lfo3.shape']='sine'; v['lfo3.sync']=0; v['lfo3.depth']=1; v['lfo3.phase']=0;
+ v['lfo3.delay']=0; v['lfo3.fade']=0; v['lfo3.smooth']=0; v['lfo3.mode']='poly';
+ // On the Speed axis the finger sweeps the rate up from the slowest usable one
+ // (the rows below): four octaves at the top of the key.
+ v['lfo3.rate'] = w.speed ? 0.4 : Math.max(MEL_MOD_RANGE.min, w.hz);
+}
+function _msxTouchRows(part, v){
+ if(part!=='mel') return [];
+ var w=_msxTouchWants(); if(!w) return [];
+ var d=w.d, lfo=w.lfo && !_msxPatchUsesLfo3(v||{});
+ var R=function(src,dst,amt,via,uni){ return {src:src, dst:dst, amt:amt, uni:uni?1:0, via:via||'none'}; };
+ // The LFO rows: scaled by the finger (via touch) on the Depth axis; on the
+ // Speed axis held at Depth while the finger drives LFO 3's rate.
+ var L=function(dst,amt,uni){ return R('lfo3', dst, amt*d, w.speed?'none':'at', uni); };
+ var rows;
+ switch(w.dest){
+  // A shelf has no equivalent in the engine: opening both filters is the same
+  // gesture — darker at the bottom of the key is the patch, brighter above.
+  case 'bright': rows=[R('at','flt1.cutoff',.45*d), R('at','flt2.cutoff',.45*d)]; if(lfo) rows.push(L('flt1.cutoff',MSX_TOUCH_LFO.bright)); break;
+  // Down from where the patch sits and resonant, as the web wah draws it.
+  case 'wah': rows=[R('at','flt1.cutoff',-.5*d), R('at','flt1.res',.6*d)]; if(lfo) rows.push(L('flt1.cutoff',MSX_TOUCH_LFO.wah)); break;
+  // 130 cents of swing at the top, the web vibrato's. Pitch is ±24 st per unit.
+  case 'vib': rows=lfo ? [L('pitch',1.3/24)] : []; break;
+  // Unipolar and negative: dips under the note's level, never above it.
+  case 'trem': rows=lfo ? [L('amp',-.72,1)] : []; break;
+  // Morph: what a wavetable synth does under a finger — the tables scan, the
+  // filter opens with a little resonance, and FM adds edge near the top. On a
+  // patch whose filter is already open the scan and the FM are what you hear.
+  default: rows=[R('at','osc1.shape',.5*d), R('at','osc2.shape',.5*d), R('at','osc3.shape',.35*d),
+                 R('at','flt1.cutoff',.35*d), R('at','flt1.res',.25*d), R('at','mix.fm',.12*d)];
+   if(lfo) rows.push(L('flt1.cutoff',MSX_TOUCH_LFO.morph), L('osc1.shape',.12));
+ }
+ if(w.speed && lfo && rows.length) rows.push(R('at','lfo3.rate',1));
+ return rows;
+}
+// The notes a finger is playing, told where it is. Returns whether the note is
+// a mõdSynth one, so the caller knows the web chain has nothing to do.
+function _msxTouch(oscs, y){
+ if(!oscs) return false;
+ var o=null; for(var i=0;i<oscs.length;i++) if(oscs[i] && oscs[i]._msx){ o=oscs[i]; break; }
+ if(!o) return false;
+ var e=MSX.eng[o._msxPart];
+ if(e && e.ready && _wp('mel.mod') && typeof e.touch==='function') e.touch(o._msxId, Math.max(0, Math.min(1, +y||0)));
+ return true;
 }
 function msxApply(part){
  var eng=MSX.eng[part]; if(!eng || !eng.ready) return;
@@ -28448,6 +28549,7 @@ function msxApply(part){
  ['osc1.uni','osc2.uni','osc3.uni'].forEach(function(k){ if(MS.PARAM[k]) r.values[k]=Math.min(+r.values[k]||1, 4); });
  eng.setAll(r.values);
  try{ _modNativeStripSync(part); }catch(e){}   // a new patch brings its own calibration
+ if(typeof eng.setExtraRows==='function'){ eng.extraRows=_msxTouchRows(part, r.values); eng._extraKey=JSON.stringify(eng.extraRows); }
  eng.syncMatrixFromParams();
  var motion=[];
  for(var lane=0; lane<2; lane++){
@@ -28478,6 +28580,7 @@ function _webMsxState(part){
   var mm=/^macro\.(\d)$/.exec(id); if(mm) eng.setMacro(+mm[1], +v[id]);
  });
  if(mtx) eng.syncMatrixFromParams();
+ if(typeof eng.setExtraRows==='function') eng.setExtraRows(_msxTouchRows(part, v));
  for(var lane=0; lane<2; lane++){
   var mo=msxMotionFor(part, lane, r.patch, state), a=Array.from(mo);
   if(JSON.stringify(a)!==JSON.stringify(A.motion[lane])){ eng.setMotion(lane, mo); A.motion[lane]=a; }
@@ -28552,7 +28655,7 @@ function msxVoice(ctx, part, midi, t0, dur, vel){
   try{ eng.chokeAt(midi, at, id); }catch(e){}
   try{ _stop(at+0.02); }catch(e){}
  };
- o._msx=true;
+ o._msx=true; o._msxId=id; o._msxPart=part;
  return o;
 }
 
@@ -30823,6 +30926,8 @@ function _webEngineSend(msg){
   if(msg.name === 'msx' && typeof _webMsxState === 'function') _webMsxState(part);
   // Mono/Poly and its glide reach a mõdSynth melody's engine at once (_msxMelVoice).
   if(part === 'mel' && (msg.name === 'mono' || msg.name === 'glideTime') && typeof _webMsxState === 'function') _webMsxState(part);
+  // Touch Mod's settings are routes and an LFO inside a mõdSynth melody (_msxTouchRows).
+  if(part === 'mel' && /^mod(Dest|Depth|Rate|Axis)?$/.test(msg.name) && typeof _webMsxState === 'function') _webMsxState(part);
   // The Reverb slider crossing zero switches the patch's own reverb with it
   // (see _msxReverbOff); moving about above zero changes nothing there.
   if(msg.name === 'reverb' && MSX_REVERB_PARAM[part] && (+prev===0) !== (+msg.value===0) && typeof _webMsxState === 'function') _webMsxState(part);
@@ -30875,7 +30980,7 @@ function _webEngineSend(msg){
   const glide = (msg.id != null && bendContOsc && bendContOsc._modId === msg.id);
   if(kind === 'note')    return _webMelNoteOn(msg);
   if(kind === 'glide')   return _webMelGlideOn(msg);
-  if(kind === 'release') return glide ? _webMelGlideStop() : _webMelRelease(msg.id, msg.fade);
+  if(kind === 'release') return glide ? _webMelGlideStop() : _webMelRelease(msg.id, msg.fade, msg.lag);
   if(kind === 'param'){
    if(msg.name === 'bend')   return _webBendPart('mel', msg.value);
    if(msg.name === 'accent') return _webMelAccent(msg.value);
@@ -30886,6 +30991,7 @@ function _webEngineSend(msg){
    }
    if(msg.name === 'y'){
     const m=_webMelById(msg.id), n=m==null ? null : activeMelOscs[m];
+    if(n && _msxTouch(n.oscs, msg.value)) return;
     if(!n || !n.mod) return;
     const ctx=getCtx(); if(!ctx) return;
     return n.mod.setY(msg.value, ctx.currentTime);
@@ -30960,7 +31066,9 @@ function melPressure(src){
 // people would not name.
 // Anyone who wants the old behaviour has the same toggle, and it is saved.
 let melModOn = true;
-let melModDest = 'wah';          // 'bright' | 'wah' | 'vib' | 'trem'
+// Morph since 1.x: the one that sounds like the instrument changing under the
+// finger rather than one effect being turned up (see _msxTouchRows).
+let melModDest = 'morph';        // 'morph' | 'bright' | 'wah' | 'vib' | 'trem'
 let melModDepth = 0.5;            // 0–1 — the CURRENT destination's depth
 let melModRate = 0;               // Hz  — the CURRENT destination's speed
 // What sliding up a key does: 'depth' or 'speed'. One gesture, two things it
@@ -30971,6 +31079,7 @@ let melModRate = 0;               // Hz  — the CURRENT destination's speed
 // above this line. See CLAUDE.md.
 var melModAxis = 'depth';
 const MEL_MOD_DESTS = {
+ morph:  {label:'Morph',   hint:'Slide up and the sound itself changes — its wave, its filter, its edge.'},
  bright: {label:'Bright',  hint:'Slide up to open a high shelf — air and presence.'},
  wah:    {label:'Wah',     hint:'Slide up to draw a resonant filter down across the note.'},
  vib:    {label:'Vibrato', hint:'Slide up to fade in pitch vibrato.'},
@@ -30995,12 +31104,14 @@ const MEL_MOD_DESTS = {
 // `var` for the same reason as melModAxis.
 var MEL_MOD_RANGE = {min:0.15, max:12};
 var MEL_MOD_CFG_DEF = {
+ morph: {depth:0.7, rate:0.7},
  bright:{depth:0.5, rate:0},
  wah:   {depth:0.5, rate:0},
  vib:   {depth:0.5, rate:5.4},
  trem:  {depth:0.5, rate:4.64}
 };
 var melModCfg = {
+ morph: {depth:0.7, rate:0.7},
  bright:{depth:0.5, rate:0},
  wah:   {depth:0.5, rate:0},
  vib:   {depth:0.5, rate:5.4},
@@ -31067,7 +31178,10 @@ function buildMelMod(ctx, t0){
  let tail=input, vibAmt=null, apply=null;
  const lfos=[], nodes=[input];
 
- if(melModDest==='wah'){
+ // Morph, on a voice that is not mõdSynth (where it is the engine's own, see
+ // _msxTouchRows): the wah's resonant sweep with its slow movement, and a
+ // vibrato that fades in over the top half of the key.
+ if(melModDest==='wah' || melModDest==='morph'){
   const f=ctx.createBiquadFilter();
   f.type='lowpass'; f.Q.value=0.7; f.frequency.value=18000;
   tail.connect(f); tail=f; nodes.push(f);
@@ -31124,6 +31238,13 @@ function buildMelMod(ctx, t0){
     _melModRamp(wahAmt.gain, a>0.02 ? swing : 0, when);
    }
   };
+  if(melModDest==='morph'){
+   const vl=ctx.createOscillator(); vl.type='sine'; vl.frequency.value=MEL_MOD_LFO_HZ;
+   vibAmt=ctx.createGain(); vibAmt.gain.value=0;
+   vl.connect(vibAmt); vl.start(t0); lfos.push(vl); nodes.push(vibAmt);
+   const wahApply=apply;
+   apply=(y,when)=>{ wahApply(y,when); _melModRamp(vibAmt.gain, Math.max(0,(_amt(y)-0.35)/0.65)*45, when); };
+  }
 
  } else if(melModDest==='vib'){
   const lfo=ctx.createOscillator(); lfo.type='sine';
@@ -31247,7 +31368,10 @@ var _melNoteSeq = 0;
 // strip is a mono voice again. The mode the player chose (melMono, and the key
 // width that follows it) does not move; only what the notes do does, which is why
 // this is _melPolyEp (an episode) and not a flip of melMono.
-var melMono = true, melGlideTime = 0.12, melAuto = true, melGlideOn = true;
+// Glide is off to start with, and shorter when it is turned on (60 ms an octave,
+// was 120 on): every note of the solo and the melody sequencer slid in from the
+// last one, which read as out of tune on a phrase rather than as an effect.
+var melMono = true, melGlideTime = 0.06, melAuto = true, melGlideOn = false;
 var MEL_MAX_VOICES = 8;
 var _melPolyEp = false;        // a chord is being played on a mono voice
 var _melDown = {};             // pitch -> true while its key is physically down
@@ -31394,7 +31518,7 @@ function playMelNote(midi,pressure,sustain,modY){
  // A second key while one is down: a chord, so this stretch of playing is poly.
  // Hold is left out on purpose — a latched note is still in _melLive after the
  // finger has gone, and counting it would make every note after the first a chord.
- if(melAuto && melMono===true && !_melPolyEp && _melFingers()>0 && !_melDown[midi]) _melSetPolyEp(true);
+ if(melAuto && melMono===true && !_melPolyEp && !_melSliding && _melFingers()>0 && !_melDown[midi]) _melSetPolyEp(true);
  if(_melMonoPage()) _melMonoStart(msg, midi, pressure, modY);
  else _melCapVoices(midi);
  _melDown[midi] = true;
@@ -31432,6 +31556,10 @@ function _webMelNoteOn(msg){
 
  const startT = now + FADE_OUT; // start after any fade-out
  const _mxMel=_wp('mix.mel');
+ // A Strip glide on mõdSynth left the engine's bend where the finger did.
+ // Undone here, at the next note, rather than when the glide let go: its
+ // release tail would have jumped back to the note it started from.
+ if(_msxStripBent){ _msxStripBent=false; _msxBendApply(['mel'], _webBend.mel||0); }
  // Same class of fix as the chord engine: a muted or zeroed Mel channel
  // still built the voice and ramped toward a hardcoded .0001 floor. The key
  // still lights (you can see what you played, same as a muted MIDI
@@ -31466,6 +31594,7 @@ function _webMelNoteOn(msg){
  // Before the bend below reads .detune as its base, and before the glide.
  tuningShift(oscs, msg.tune);
  if(mod){ mod.attach(oscs); mod.setY(msg.y, startT); }
+ _msxTouch(oscs, msg.y);
  // A note struck while C/V is already held should start pre-bent, same as
  // hitting a key while a real synth's pitch wheel is off-centre — not ramp
  // in from zero, since the wheel was already there.
@@ -31524,7 +31653,8 @@ function melPlayIn(midi, pressure, y){
  return false;
 }
 
-function releaseMelNote(midi){
+// `lag`: seconds to hold the release back (melSlideKey), else now.
+function releaseMelNote(midi, lag){
  markMelKeyOff(midi);
  if(typeof window._blStripLets==='function' && window._blStripLets(midi)) return;
  delete _melDown[midi];
@@ -31548,15 +31678,15 @@ function releaseMelNote(midi){
  const id=_melLive[midi];
  if(id==null) return;
  delete _melLive[midi];
- modSend({v: 1, kind: 'release', part: 'mel', id: id, at: null, fade: back!=null ? MEL_MONO_FADE : undefined});
+ modSend({v: 1, kind: 'release', part: 'mel', id: id, at: null, fade: back!=null ? MEL_MONO_FADE : undefined, lag: lag>0 ? lag : undefined});
  if(back!=null){ var inf=_melHeldInfo[back]||{}; playMelNote(back, inf.p, true, inf.y); }
 }
-function _webMelRelease(id, fade){
+function _webMelRelease(id, fade, lag){
  const midi=_webMelById(id);
  if(midi==null) return;
  const {g,oscs,mod}=activeMelOscs[midi];
  const ctx=getCtx(); if(!ctx){ delete activeMelOscs[midi]; return; }
- const now=ctx.currentTime;
+ const now=ctx.currentTime + (lag>0 ? Math.min(0.2, lag) : 0);
  const dec=_smpRel(_wp('mel.voice'), _wp('mel.release'));
  try{
  g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value,now);
@@ -31685,7 +31815,9 @@ function bendStopContinuous(){
 function _webMelGlideStop(){
  if(!bendContOsc) return;
  const ctx=getCtx();
- if(ctx && bendContGain){
+ // A mõdSynth glide has no gain of its own: the engine shapes its release.
+ if(ctx && bendContOsc._msx){ try{ bendContOsc.stop(ctx.currentTime); }catch(e){} }
+ else if(ctx && bendContGain){
  const now=ctx.currentTime;
  const dec=_wp('mel.release')||0.8;
  try{
@@ -31699,6 +31831,34 @@ function _webMelGlideStop(){
  bendContOsc=null; bendContGain=null; bendContActive=false; bendContMod=null;
 }
 
+// The Strip on a mõdSynth voice. The glide below builds an OscillatorNode of
+// type 'modsynth', which the browser refuses and leaves a sine: the Strip
+// played a bare sine tone in place of the patch, with Touch Mod's filter on a
+// sine (nothing much to move). Here the patch plays its own note and the slide
+// is the engine's bend, set to two octaves for the melody (_msxMelVoice) —
+// the Strip's whole span from any note on it.
+var _msxStripBent = false;
+function _msxStripGlide(ctx, msg){
+ const now=ctx.currentTime;
+ const o=msxVoice(ctx, 'mel', msg.note, now, SUSTAIN_DUR, msg.vel);
+ if(!o) return false;                                   // engine still loading: the sine stands in
+ const e=MSX.eng.mel;
+ const f0=_wp('master.tune')*Math.pow(2,(msg.note-69)/12);
+ const bendTo=function(hz){
+  if(!(hz>0) || !e || !e.ready) return;
+  const range=+(e.get('voice.bendUp'))||24;
+  const semis=Math.max(-range, Math.min(range, 12*Math.log2(hz/f0) + (_webBend.mel||0)/100));
+  e.setBend(semis/range);
+ };
+ _msxStripBent=true;
+ bendTo(msg.hz);
+ _msxTouch([o], msg.y);
+ bendContOsc={ _msx:true, frequency:{ setValueAtTime:function(hz){ bendTo(hz); } }, stop:function(t){ o.stop(t); } };
+ bendContMod={ setY:function(y){ _msxTouch([o], y); }, stop:function(){} };
+ bendContOsc._modId=msg.id;
+ bendContActive=true;
+ return true;
+}
 // The Web Audio engine's glide. A continuous pitch needs an oscillator whose
 // frequency can be swept, so this is its own small voice rather than
 // makeVoice's.
@@ -31732,6 +31892,7 @@ function _webMelGlideOn(msg){
  // Same guard as playMelNote — a muted or zeroed Mel channel shouldn't start
  // a new glide at all, not build one and ramp it toward an inaudible floor.
  if(!(_mxMel>0) || (typeof moSilences==='function' && moSilences('melody'))) return;
+ if(_wp('mel.voice')==='modsynth' && _msxStripGlide(ctx, msg)) return;
  bendContGain=ctx.createGain();
  bendContGain.gain.setValueAtTime(0, now);
  // Same sustain level and character chain as a held note (playMelNote) — a
@@ -38991,6 +39152,7 @@ function setMelMode(m){
  const kw=document.querySelector('.mel-keys-wrap');
  const bw=document.getElementById('bend-strip-wrap');
  if(kw) kw.style.display = m==='keys' ? '' : 'none';
+ const rb=document.getElementById('mel-range'); if(rb) rb.style.display = m==='keys' ? '' : 'none';
  if(bw) bw.classList.toggle('visible', m==='bend');
  // The Lock/Continuous switch shares the chrome row with Touch Mod now, so it
  // is no longer inside the wrapper above and no longer hidden by it. This is
@@ -39010,6 +39172,9 @@ function toggleMelMod(){
  // live voice's graph mid-note is a click. The switch takes effect from the
  // next note, which is how every other voice setting here behaves.
  syncMelModUI();
+ // A mõdSynth melody hears Touch Mod as routes inside its engine, which change
+ // now rather than with the next note.
+ if(typeof modParamsFlush==='function') modParamsFlush();
  try{ modStore.setItem('modo-melmod-on', melModOn?'1':''); }catch(e){}
  sayToast(melModOn?'Touch Mod on — slide up and down a note':'Touch Mod off');
 }
@@ -39020,6 +39185,7 @@ function setMelModDest(d){
  // whatever the last one was set to.
  melModPull();
  syncMelModUI();
+ if(typeof modParamsFlush==='function') modParamsFlush();
  try{ modStore.setItem('modo-melmod-dest',d); }catch(e){}
 }
 function setMelModDepth(v){
@@ -39028,6 +39194,7 @@ function setMelModDepth(v){
  melModPull();
  syncMelModUI();
  _melModSave();
+ if(typeof modParamsFlush==='function') modParamsFlush();
 }
 function setMelModRate(v){
  var c = melModCfg[melModDest] || (melModCfg[melModDest]={depth:0.5,rate:0});
@@ -39035,6 +39202,7 @@ function setMelModRate(v){
  melModPull();
  syncMelModUI();
  _melModSave();
+ if(typeof modParamsFlush==='function') modParamsFlush();
 }
 // Which of the two the finger drives. Not per destination: it is a statement
 // about how you want to play, and having it silently change under you when you
@@ -39042,6 +39210,7 @@ function setMelModRate(v){
 function setMelModAxis(a){
  melModAxis = (a==='speed') ? 'speed' : 'depth';
  syncMelModUI();
+ if(typeof modParamsFlush==='function') modParamsFlush();
  try{ modStore.setItem('modo-melmod-axis', melModAxis); }catch(e){}
 }
 function _melModSave(){
@@ -39797,7 +39966,7 @@ function _applySettings(s){
  if(s.melMono!==undefined){ melMono = s.melMono===null ? null : !!s.melMono; if(s.melGlideT>=0) melGlideTime=+s.melGlideT;
   // A setup saved before Auto existed chose its mode on purpose: Mono stays Mono.
   melAuto = (s.melAuto!==undefined) ? !!s.melAuto && melMono===true : false;
-  melGlideOn = (s.melGlideOn!==undefined) ? !!s.melGlideOn : true;
+  melGlideOn = (s.melGlideOn!==undefined) ? !!s.melGlideOn : false;
   _melPolyEp=false; _melDown={}; _melOrder=[]; _melHeld=[]; _melHeldInfo={}; _melSounding=null; try{ melApplyKeyW(); }catch(e){} syncMelMonoUI(); }
 
  // Melody envelope + FX
@@ -41215,6 +41384,39 @@ window.layoutEditorsMount = layoutEditorsMount;
  }catch(e){}
 })();
 
+// ── Sliding across the keys ──
+// A finger that slid sideways used to belong to the strip's scroller
+// (touch-action:pan-x), which took the gesture over and cancelled the key's
+// pointer: the note stopped the moment the finger moved along the strip. The
+// keys keep the whole gesture now, and a slide plays the keys it crosses as
+// one held line — legato on a mõdSynth patch (its envelope runs on), a glide
+// on a Mono voice with Glide on, a run of notes in Poly. Scrolling moved to
+// the range bar above the keys (melRangeBar).
+function melKeyAt(x, y){
+ const el=document.elementFromPoint(x, y);
+ const k=el && el.closest ? el.closest('.mel-btn') : null;
+ return (k && k.id && k.id.indexOf('mel-')===0 && k.closest('#melody-keys')) ? k : null;
+}
+// Not while the strip is writing somewhere else: an armed roll takes a note
+// per touch, and bass capture plays the first key as a bass note it has to
+// end itself. A slide there stays on the key it started on, as before.
+function melSlideOK(from){
+ if(typeof _blStripMap!=='undefined' && _blStripMap[from]!=null) return false;
+ const armed = (typeof noteInputTarget==='function') ? noteInputTarget() : null;
+ return !(armed && armed!=='sq');
+}
+// var: playMelNote reads it, from far above (CLAUDE.md, temporal dead zone).
+var _melSliding = false;
+function melSlideKey(from, to, pressure, y){
+ _hap('tick','melody');
+ // The new note first, then the old one let go a moment after it is due, so
+ // a mõdSynth patch in Legato finds a key still down and moves its pitch
+ // instead of starting the note over. No poly episode: it is one finger.
+ _melSliding = true;
+ try{ playMelNote(to, pressure, true, y); } finally { _melSliding = false; }
+ releaseMelNote(from, MEL_SLIDE_LAG);
+}
+var MEL_SLIDE_LAG = 0.04;
 function buildMelodyStrip(){
  const md = MODES[mode] || MODES.major;
  const steps = melScaleSteps();
@@ -41252,6 +41454,10 @@ function buildMelodyStrip(){
  // move handler on the capture would then silently kill Touch Mod on exactly
  // the devices that fell back.
  let keyPid=null;
+ // The key the finger is on now. It starts as this one; sliding across the
+ // strip hands the note to each key the finger reaches (melSlideKey), and the
+ // pointer stays captured here, so every move and the lift still arrive.
+ let cur={midi:midi, el:btn};
  const holdsCapture=()=>{ try{ return keyPid!==null && btn.hasPointerCapture(keyPid); }catch(_){ return false; } };
  btn.addEventListener('pointerdown',e=>{
   e.preventDefault();
@@ -41260,6 +41466,7 @@ function buildMelodyStrip(){
   // moves the moment you leave the button — which is most of a mod gesture —
   // and pointerup can land on something else entirely.
   keyPid=e.pointerId;
+  cur={midi:midi, el:btn};
   try{ btn.setPointerCapture(e.pointerId); }catch(_){}
   btn.classList.add('held');
   _hap('medium','melody');
@@ -41270,16 +41477,26 @@ function buildMelodyStrip(){
  });
  btn.addEventListener('pointermove',e=>{
   if(keyPid===null || e.pointerId!==keyPid) return;
-  const y=melTouchY(btn,e);
+  const to=melKeyAt(e.clientX, e.clientY);
+  if(to && to!==cur.el && melSlideOK(cur.midi)){
+   const was=cur, nm=+to.id.slice(4);
+   cur={midi:nm, el:to};
+   to.classList.add('held');
+   melKeyPaintMod(was.el,null);
+   was.el.classList.remove('held');
+   melSlideKey(was.midi, nm, melPressure(e), melTouchY(to,e));
+  }
+  const y=melTouchY(cur.el,e);
   melModY=y;
-  melNoteSetY(midi,y);
-  melKeyPaintMod(btn,y);
+  melNoteSetY(cur.midi,y);
+  melKeyPaintMod(cur.el,y);
  });
  const endKey=e=>{
   if(keyPid!==null){ try{ btn.releasePointerCapture(keyPid); }catch(_){} }
   keyPid=null;
-  melKeyPaintMod(btn,null);
-  if(!holdMode){ btn.classList.remove('held'); releaseMelNote(midi); }
+  melKeyPaintMod(cur.el,null);
+  if(!holdMode){ cur.el.classList.remove('held'); releaseMelNote(cur.midi); }
+  cur={midi:midi, el:btn};
  };
  btn.addEventListener('pointerup',e=>{ e.preventDefault(); endKey(e); });
  btn.addEventListener('pointercancel',endKey);
@@ -41325,6 +41542,7 @@ function melApplyKeyW(){
  const control=document.getElementById('mel-key-width');
  if(control) control.textContent='Width: '+(_melKw==null ? 'AUTO' : _melKw<35 ? 'S' : _melKw<54 ? 'M' : _melKw<80 ? 'L' : 'XL');
  try{ invalidateMelScrollMax(); }catch(e){}
+ try{ melRangeSync(); }catch(e){}
 }
 // Explicit sizing leaves two-finger chords available in Poly and Auto.
 function cycleMelKeyW(){
@@ -41454,7 +41672,51 @@ function syncMelScrollCue(){
  // "nothing overflows" and leave the fade off on the way back in.
  if(wrap.style.display==='none') return;
  if(_melScrollMax===null) _melScrollMax = wrap.scrollWidth - wrap.clientWidth;
+ melRangeSync(wrap);
 }
+// ── The range bar ──
+function melRangeSync(wrap){
+ wrap = wrap || document.querySelector('.mel-keys-wrap');
+ const bar=document.getElementById('mel-range'), win=document.getElementById('mel-range-win');
+ if(!wrap || !bar || !win) return;
+ const sw=wrap.scrollWidth, cw=wrap.clientWidth;
+ // Nothing past the edges (a wide screen, or keys pinched small): nothing to move.
+ const none = !(sw>0) || !(cw>0) || sw-cw<2;
+ if(bar.hidden!==none) bar.hidden=none;
+ if(none) return;
+ win.style.width=(100*cw/sw).toFixed(2)+'%';
+ win.style.left=(100*wrap.scrollLeft/sw).toFixed(2)+'%';
+ bar.setAttribute('aria-valuenow', String(Math.round(100*wrap.scrollLeft/Math.max(1,sw-cw))));
+}
+(function(){
+ const bind=()=>{
+  const bar=document.getElementById('mel-range'); if(!bar || bar._bound) return;
+  bar._bound=true;
+  let drag=null;
+  const wrapOf=()=>document.querySelector('.mel-keys-wrap');
+  // Instant, not the scroller's smooth: the window follows the finger.
+  const setLeft=(wrap, v)=>{ const p=wrap.style.scrollBehavior; wrap.style.scrollBehavior='auto'; wrap.scrollLeft=v; wrap.style.scrollBehavior=p; melRangeSync(wrap); };
+  bar.addEventListener('pointerdown', e=>{
+   const wrap=wrapOf(); if(!wrap) return;
+   e.preventDefault();
+   try{ bar.setPointerCapture(e.pointerId); }catch(_){}
+   const r=bar.getBoundingClientRect(), sw=wrap.scrollWidth, cw=wrap.clientWidth;
+   const winL=r.left + r.width*wrap.scrollLeft/sw, winR=winL + r.width*cw/sw;
+   // On the window: it is picked up where it is. Beside it: it jumps there
+   // (centred under the finger) and is picked up from there.
+   if(e.clientX<winL || e.clientX>winR) setLeft(wrap, (e.clientX-r.left)/r.width*sw - cw/2);
+   drag={id:e.pointerId, x:e.clientX, left:wrap.scrollLeft, k:sw/r.width};
+   bar.classList.add('dragging');
+  });
+  bar.addEventListener('pointermove', e=>{
+   if(!drag || e.pointerId!==drag.id) return;
+   const wrap=wrapOf(); if(wrap) setLeft(wrap, drag.left + (e.clientX-drag.x)*drag.k);
+  });
+  const end=e=>{ if(drag && e.pointerId===drag.id){ drag=null; bar.classList.remove('dragging'); } };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+ };
+ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
 (function(){
  // Bound once to the scroller, which outlives every rebuild of the keys
  // inside it, so nothing has to be rebound when the strip is redrawn.

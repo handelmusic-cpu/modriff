@@ -50,7 +50,7 @@ function serve() {
     out.poly = { notes: notes().length, rels: rels().length, glide: notes().some(n => n.glideFrom != null) };
 
     // Mono: the second key cuts the first and slides from it.
-    melMono = true; melAuto = false; melGlideTime = 0.2; reset();
+    melMono = true; melAuto = false; melGlideOn = true; melGlideTime = 0.2; reset();
     playMelNote(60, .8, true); const id1 = notes()[0].id; playMelNote(64, .8, true);
     out.mono = { notes: notes().length, rels: rels().map(m => [m.id === id1, m.fade]), from: notes()[1].glideFrom, time: notes()[1].glideTime, first: notes()[0].glideFrom };
 
