@@ -795,6 +795,10 @@ class Voice {
     this.alt = 1; this.randA = 0; this.randB = 0;
     this.lastAmp = 0;
     this.choke = 1; this.choking = false;
+    // Per-note touch (added for mõdRïff): how far up its key the finger that
+    // plays this note sits, 0-1, and the same smoothed. It reads as Aftertouch
+    // for this voice alone, so a chord's notes each follow their own finger.
+    this.touch = 0; this.touchS = 0;
   }
 
   reset() {
@@ -876,6 +880,10 @@ class ModSynthProcessor extends AudioWorkletProcessor {
     this.matrix = [];
     this.macros = new Float32Array(9);
     this.mw = 0; this.bend = 0; this.at = 0; this.expr = 0; this.breath = 0; this.foot = 0;
+    // The last 'touch' message: a note's touch is usually sent before its
+    // note-on is due (the note is scheduled a few ms ahead), so the newest one
+    // is kept and handed to the note when it starts.
+    this.touchId = null; this.touchV = 0;
     this.sustain = false;
     this.bpm = 120;
     this.beat = 0;
@@ -964,6 +972,7 @@ class ModSynthProcessor extends AudioWorkletProcessor {
       case 'mw': this.mw = m.v; break;
       case 'bend': this.bend = m.v; break;
       case 'at': this.at = m.v; break;
+      case 'touch': this.setTouch(m.id, m.v); break;
       case 'cc': this.setCC(m.n, m.v); break;
       case 'sustain': this.setSustain(!!m.v); break;
       case 'macro': this.macros[m.i] = m.v; break;
@@ -1255,8 +1264,11 @@ class ModSynthProcessor extends AudioWorkletProcessor {
           // Legato: envelopes keep running, only the pitch moves.
           v.note = note; v.vel = vel; v.noteId = id; v.targetPitch = note; v.held = true;
           if (S.glide <= 0.0005) v.glidePitch = note;
+          // The touch slides to the new key's, as the pitch does.
+          v.touch = this.touchFor(id);
         } else {
           v.noteOn(note, vel, id, S, this.frame, S.glideAuto && !anySounding ? null : from);
+          v.touch = v.touchS = this.touchFor(id);
         }
       }
       for (let s = stack; s < MAX_VOICES; s++) if (this.voices[s].active) this.voices[s].noteOff();
@@ -1271,8 +1283,17 @@ class ModSynthProcessor extends AudioWorkletProcessor {
       if (!v) v = this.freeVoice(S.poly);
       v.uniIdx = 0;
       v.noteOn(note, vel, id, S, this.frame, S.glideAuto ? null : this.lastNote);
+      v.touch = v.touchS = this.touchFor(id);
     }
     this.lastNote = note;
+  }
+
+  touchFor(id) { return id === this.touchId ? this.touchV : 0; }
+
+  setTouch(id, val) {
+    const x = val > 0 ? (val < 1 ? +val : 1) : 0;
+    this.touchId = id; this.touchV = x;
+    for (const v of this.voices) if (v.active && v.noteId === id) v.touch = x;
   }
 
   noteOff(note) {
@@ -1561,7 +1582,13 @@ class ModSynthProcessor extends AudioWorkletProcessor {
     src[9] = velCurved;
     src[10] = (v.note - 60) / 36;
     src[11] = v.note / 127;
-    src[12] = this.mw; src[13] = this.bend; src[14] = this.at;
+    // A finger moves in steps of a pointer event; ~17 ms of smoothing keeps a
+    // filter it drives from stepping audibly. No exp(): the same sum in C++.
+    if (v.touchS !== v.touch) {
+      v.touchS += (v.touch - v.touchS) * Math.min(1, dt * 60);
+      if (Math.abs(v.touch - v.touchS) < 1e-4) v.touchS = v.touch;
+    }
+    src[12] = this.mw; src[13] = this.bend; src[14] = this.at > v.touchS ? this.at : v.touchS;
     src[15] = this.expr; src[16] = this.breath; src[17] = this.foot;
     for (let m = 0; m < 8; m++) src[18 + m] = this.macros[m + 1];
     src[26] = v.randA; src[27] = v.randB;

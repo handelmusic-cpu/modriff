@@ -109,6 +109,7 @@ struct Voice {
   double panL = 0, panR = 0;
   double alt = 1, randA = 0, randB = 0;
   double lastAmp = 0;
+  double touch = 0, touchS = 0;   // per-note touch, read as this voice's Aftertouch (dsp.js Voice)
   double choke = 1; bool choking = false;
   // The macro oscillator source (native/macroosc), one per voice, built with the Processor so the render
   // thread never allocates. Not in dsp.js: the worklet has no such source, so the null test never turns it on.
@@ -162,6 +163,7 @@ class Processor {
   void setMw(double v) { mw = v; }
   void setBend(double v) { bend = v; }
   void setAt(double v) { at = v; }
+  void setTouch(NoteId id, double v);                   // {t:'touch', id, v}
   void setCC(int n, double v);
   void setSustain(bool on);
   void setMacro(int i, double v) { if (i >= 0 && i < 9) macros[i] = v; }
@@ -199,6 +201,8 @@ class Processor {
   std::vector<MatrixRow> matrix;
   f32 macros[9];
   double mw = 0, bend = 0, at = 0, expr = 0, breath = 0, foot = 0;
+  NoteId touchId = NoteId::nul(); double touchV = 0;    // the last 'touch' message (dsp.js: touchId null)
+  double touchFor(const NoteId& id) const { return id.same(touchId) ? touchV : 0; }
   bool sustain = false;
   double bpm = 120, beat = 0;
   bool hasLastNote = false; double lastNote = 0;

@@ -43,6 +43,7 @@ function makeProc() {
       case 'motion': script.push('motion ' + m.lane + ' ' + m.steps.length + ' ' + Array.from(m.steps).join(' ')); break;
       case 'macro': script.push('macro ' + m.i + ' ' + m.v); break;
       case 'mw': case 'bend': case 'at': script.push(m.t + ' ' + m.v); break;
+      case 'touch': script.push('touch ' + num(m.id) + ' ' + m.v); break;
       case 'cc': script.push('cc ' + m.n + ' ' + m.v); break;
       case 'sustain': script.push('sustain ' + (m.v ? 1 : 0)); break;
       case 'tempo': script.push('tempo ' + m.bpm + ' ' + num(m.beat)); break;
@@ -114,15 +115,24 @@ function playExtra(patch, mode) {
     .map(r => ({ s: SRC_INDEX[r[0]], d: DST_INDEX[r[1]], a: r[2], u: r[3] ? 1 : 0, v: SRC_INDEX[r[4]] || 0 }));
   rows.push({ s: SRC_INDEX.exp, d: DST_INDEX['flt1.cutoff'], a: 0.3, u: 0, v: 0 });
   rows.push({ s: SRC_INDEX.breath, d: DST_INDEX.amp, a: -0.2, u: 0, v: SRC_INDEX.foot });
+  // Per-note touch, as Touch Mod sends it: read as Aftertouch by its own voice.
+  rows.push({ s: SRC_INDEX.at, d: DST_INDEX['flt1.res'], a: 0.4, u: 0, v: 0 });
+  rows.push({ s: SRC_INDEX.lfo3, d: DST_INDEX.pitch, a: 0.05, u: 0, v: SRC_INDEX.at });
   s.send({ t: 'matrix', rows });
   s.send({ t: 'tempo', bpm: 96, beat: 3.25 });
   s.send({ t: 'cc', n: 11, v: 0.7 }); s.send({ t: 'cc', n: 2, v: 0.4 }); s.send({ t: 'cc', n: 4, v: 0.9 });
   s.send({ t: 'cap', uni: 3, poly: 5 });
+  s.send({ t: 'touch', id: 1, v: 0.7 });            // before its note: kept for it
   s.send({ t: 'on', note: 50, vel: 0.8, id: 1 });
   s.send({ t: 'on', note: 57, vel: 0.6, id: 2 });
-  s.render(12);
+  s.render(5);
+  s.send({ t: 'touch', id: 2, v: 0.35 });
+  s.render(4);
+  s.send({ t: 'touch', id: 1, v: 1.4 });            // clamped to 1
+  s.render(3);
   s.send({ t: 'sustain', v: 1 });
   s.send({ t: 'off', note: 50, id: 1 });
+  s.send({ t: 'touch', id: 3, v: 0.9 });
   s.send({ t: 'on', note: 62, vel: 0.7, id: 3 });
   s.send({ t: 'off', note: 57, id: 2 });            // a mono mode falls back to 62
   s.render(15);

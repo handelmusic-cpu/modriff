@@ -67,7 +67,7 @@ constexpr int kQueueSlots = 1024;
 
 enum class MsgType : uint8_t {
   SeqNote, SeqRelease, SeqChoke, SeqStop, Param, ParamAll, NoteOn, NoteOff, Choke, Panic, AllOff,
-  Mw, Bend, Aftertouch, CC, Sustain, Macro, Cap, Matrix, Motion, Tempo, Fx, Strip, Mfx, Master
+  Mw, Bend, Aftertouch, CC, Sustain, Macro, Cap, Matrix, Motion, Tempo, Fx, Strip, Mfx, Master, Touch
 };
 
 // One message, fixed size, trivially copyable. The union is sized by the
@@ -1802,6 +1802,7 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
   else if ([t isEqualToString:@"mw"])      m.type = MsgType::Mw;
   else if ([t isEqualToString:@"bend"])    m.type = MsgType::Bend;
   else if ([t isEqualToString:@"at"])      m.type = MsgType::Aftertouch;
+  else if ([t isEqualToString:@"touch"])   m.type = MsgType::Touch;   // {id, v}: one note's touch (Touch Mod)
   else if ([t isEqualToString:@"sustain"]) { m.type = MsgType::Sustain; m.flag = num(message[@"v"], 0) != 0; }
   else if ([t isEqualToString:@"macro"])   m.type = MsgType::Macro;
   else if ([t isEqualToString:@"cc"])      { m.type = MsgType::CC; m.i = (int32_t)num(message[@"n"], 0); }
@@ -1938,6 +1939,7 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
     case MsgType::Mw:          p->setMw(r.v); break;
     case MsgType::Bend:        p->setBend(r.v); break;
     case MsgType::Aftertouch:  p->setAt(r.v); break;
+    case MsgType::Touch:       p->setTouch(noteIdFrom(r.idKind, r.id), r.v); break;
     case MsgType::CC:          p->setCC(r.i, r.v); break;
     case MsgType::Sustain:     p->setSustain(r.flag); break;
     case MsgType::Macro:       p->setMacro(r.i, r.v); break;
