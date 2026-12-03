@@ -10744,7 +10744,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.5a</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.5b</span></div>
  </div>
 </div>
 
@@ -12226,7 +12226,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.5a</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.5b</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13440,7 +13440,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.5a';
+const MODRIFF_VERSION = '2.8.5b';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -38311,7 +38311,8 @@ function railNavToggle(force){
  bar.addEventListener('click', function(e){ if(e.target.closest('.tab-btn, .tab-more')) railNavToggle(false); });
  document.addEventListener('pointerdown', function(e){
   if(!document.documentElement.classList.contains('nav-open')) return;
-  if(!e.target.closest || e.target.closest('#tab-bar, #rail-nav, .ft-song-grp')) return;
+  // The tutorial's card too: its Next opens a step in the drawer, and a press on it that shut the drawer first made it flicker.
+  if(!e.target.closest || e.target.closest('#tab-bar, #rail-nav, .ft-song-grp, .tour-wrap')) return;
   railNavToggle(false);
  }, true);
  let x0=null;
@@ -42341,6 +42342,40 @@ function _tutTab(t){ _tutSheet(false); if(typeof switchTab==='function') switchT
 // Settings rows are folded shut, and a step that lights something inside one has to open it first (the steps that did not
 // found their control hidden and were skipped without a word).
 function _tutRow(id){ try{ if(typeof ssOpen!=='undefined' && !ssOpen[id]) toggleSS(id); }catch(e){} }
+// A step can light several controls as one: el returns a list, and the ring goes round all of them that are showing. The part
+// switches are one row upright and on the desktop, but tiles in the rail on a phone on its side, where their row is
+// display:contents and has no box of its own to light.
+function _tutGroup(list){
+ var els=list.filter(function(e){ if(!e || !e.getBoundingClientRect) return false; var r=e.getBoundingClientRect(); return r.width>0 && r.height>0; });
+ if(!els.length) return null;
+ return { _els:els,
+  getBoundingClientRect:function(){
+   var l=1e9,t=1e9,r=-1e9,b=-1e9;
+   els.forEach(function(e){ var q=e.getBoundingClientRect(); if(q.width>0 && q.height>0){ l=Math.min(l,q.left); t=Math.min(t,q.top); r=Math.max(r,q.right); b=Math.max(b,q.bottom); } });
+   return r<l ? {left:0,top:0,right:0,bottom:0,width:0,height:0} : {left:l,top:t,right:r,bottom:b,width:r-l,height:b-t};
+  },
+  scrollIntoView:function(o){ els[0].scrollIntoView(o); },
+  closest:function(s){ return els[0].closest(s); },
+  contains:function(n){ return els.some(function(e){ return e.contains(n); }); } };
+}
+// The part switches, lit together, in whichever frame: the row, or the rail's tiles.
+function _tutParts(){
+ var row=document.querySelector('.perf-bar .ft-parts'), r=row && row.getBoundingClientRect();
+ if(r && r.width>0 && r.height>0) return row;
+ return [].slice.call(document.querySelectorAll('.perf-bar .ft-btn.arp'));
+}
+// Which frame the app is in, for the few steps whose words depend on where things are.
+function _tutFrame(){
+ var h=document.documentElement.classList;
+ return h.contains('rail-phone') ? 'side' : (h.contains('rail-desk') || h.contains('rail-wide')) ? 'wide' : 'phone';
+}
+// Where Studio's pages are picked: the name button at the top of the page, or the row of nine on the desktop's wide frame.
+function _tutStudioPages(){
+ var c=document.getElementById('ss-cur'), r=c && c.getBoundingClientRect();
+ return (r && r.width>0 && r.height>0) ? c : document.getElementById('studio-strip');
+}
+// The arp rate is only shown while Arp is on; off, it is still laid out on a phone, under the buttons beside it.
+function _tutArpOn(){ var r=document.querySelector('.perf-bar .ft-rate'); return !!(r && !r.classList.contains('arp-off')); }
 function _tutView(v){ var b=document.body.classList.contains('mode-basic'); if((v==='basic')!==b && typeof setViewMode==='function') setViewMode(v==='basic'?'basic':'advanced'); }
 var TUT_LIST = [
  // Second in the list, straight after First minute (the owner's call): playing first and deciding afterwards is the
@@ -42352,17 +42387,21 @@ var TUT_LIST = [
   {t:'In Song', x:'The section waits for you on Song: name it, change a chord, or play it longer.', el:'#tab-songs'}
  ]},
  {id:'nav', name:'Getting around', steps:[
-  {t:'Tabs', x:'Live is the stage, Studio is the whole rig, Song is your charts and sections, Mix is the mixer and the voices; mõdSynth is on each part’s own page.', el:'.tab-bar', go:function(){ _tutTab('perform'); }},
-  {t:'Play / Stop', x:'Starts and stops everything. Space bar too.', el:'#ft-playstop-btn'},
-  {t:'Part switches', x:'Tap one to bring that part in or out, while it plays. They only switch; in Studio the name at the top of the page picks the page.', el:'.ft-parts'},
-  {t:'The sheet', x:'Tap More, at the right of the tabs, for settings, capture, export, setups, undo and help.', el:'#tab-more'},
+  {t:'Tabs', x:function(){ return 'Live is the stage, Studio is the whole rig, Song is your charts and sections, Mix is the mixer and the voices; mõdSynth is on each part’s own page.'+(_tutFrame()==='side' ? ' With the phone on its side they are a drawer: the button at the top of the rail opens it, and shows the page you are on.' : ''); }, el:'.tab-bar', go:function(){ _tutTab('perform'); }},
+  {t:'Play / Stop', x:'Starts and stops everything. On a keyboard, the space bar does too.', el:'#ft-playstop-btn'},
+  {t:'Part switches', x:function(){ return 'Tap one to bring that part in or out, while it plays. They only switch: to edit a part, open its page in Studio'+(_tutFrame()==='wide' ? ', from the row of pages along the top.' : ', from the page name at the top.'); }, el:_tutParts},
+  {t:'The sheet', x:'More, the last of the tabs, has settings, capture, export, setups, undo and help.', el:'#tab-more'},
   {t:'Find', x:'Jumps to any control by name.', el:'#ft-find-btn', go:function(){ _tutSheet(true); }}
  ]},
  {id:'views', name:'Live & Studio', steps:[
   {t:'Two views', x:'Live: a stage with big targets. Studio: every control. They are the first two tabs.', el:'#tab-live', go:function(){ _tutTab('perform'); }},
   {t:'Controls, one tap away', x:'Each widget shows only what you play. Its ··· opens the rest of its controls and, under them, where it sits: move it, swap it or take it off (Studio Pack). Add / reorder widgets at the foot brings in the drum, bass and melody grids, the mixer and mõdSynth.', el:'.lv-slot .lv-ctl', go:function(){ _tutView('basic'); _tutTab('perform'); }},
   {t:'More chords', x:'On Live the eighth chord pad opens a picker: Off, Borrowed, Dominants or Mine. The one you choose shows as a row under the chords.', el:'#live-more-pad', go:function(){ _tutView('basic'); _tutTab('perform'); setPerformMode('chords'); }},
-  {t:'Studio pages', x:'The name at the top of the page is the module you are editing, Bass for example. Tap it to open all nine: Drums, Aux, Bass, Melody and Arp to write a pattern; Chords, Solo and Sampler to play; mõdFX to shape the sound. Bass, Melody and Solo have their own tabs under the name. A dot means that part is switched on.', el:'#ss-cur', go:function(){ _tutView('advanced'); _tutTab('perform'); }}
+  {t:'Studio pages', x:function(){ var nine='Drums, Aux, Bass, Melody and Arp to write a pattern; Chords, Solo and Sampler to play; mõdFX to shape the sound.';
+    return _tutFrame()==='wide'
+     ? 'One button per page along the top: '+nine+' The lit one is the page you are on, and a part that is switched on is marked. Bass, Melody and Solo have their own tabs under the row.'
+     : 'The name at the top of the page is the one you are editing, Bass for example. Tap it for all nine: '+nine+' Bass, Melody and Solo have their own tabs under the name. A dot means that part is switched on.'; },
+   el:_tutStudioPages, go:function(){ _tutView('advanced'); _tutTab('perform'); }}
  ]},
  {id:'chordrhythm', name:'Chord rhythm', steps:[
   {t:'Pick a rhythm', x:'The built-in ones, the ones you drew, or a new one. On Live it is in the Chords widget’s ··· sheet.', el:'#cr-pick', go:function(){ _tutView('advanced'); _tutTab('perform'); setPerformMode('chords'); }},
@@ -42402,7 +42441,7 @@ var TUT_LIST = [
   {t:'On Live', x:'Live has an Endings widget, last on the page. Add / reorder widgets at the foot moves or removes it (Studio Pack).', el:'.lv-add', pro:'studio', go:function(){ _tutView('basic'); _tutTab('perform'); }}
  ]},
  {id:'accomp', name:'The band & Generate', steps:[
-  {t:'The band', x:'Drums, bass, melody and arp play along with you. Tap a switch to bring one in; the name at the top of Studio opens its page.', el:'.ft-parts', go:function(){ _tutTab('accomp'); setAccompMode('drums'); }},
+  {t:'The band', x:'Drums, bass, melody and arp play along with you. Tap a part’s switch to bring it in or take it out, while it plays.', el:_tutParts, go:function(){ _tutTab('accomp'); setAccompMode('drums'); }},
   {t:'Grooves', x:'Pick one to start from.', el:'#pp-groove'},
   {t:'Generate', x:'Writes a bass line that follows your chords.', el:'#bl-gen-go', go:function(){ setAccompMode('bass'); }},
   {t:'Melody too', x:'Same idea, for a melody.', el:'#ml-gen-go', go:function(){ setAccompMode('melody'); }}
@@ -42415,7 +42454,7 @@ var TUT_LIST = [
   {t:'Duplicate & Fill', x:'Duplicate ×2 doubles the pattern. Fill… writes a fill over the steps you pick on the ruler.', el:'#sq-dupextBtn'}
  ]},
  {id:'aux', name:'Aux drums', steps:[
-  {t:'Aux', x:'A second drum layer: own kit, own grid, own fader. Open it from the module name at the top of Studio: pick Aux.', el:'#ss-cur', go:function(){ _tutView('advanced'); studioShow('aux'); }},
+  {t:'Aux', x:function(){ return 'A second drum layer: its own kit, grid and fader. '+(_tutFrame()==='wide' ? 'In Studio it is Aux in the row of pages along the top.' : 'In Studio, tap the page name at the top and pick Aux.'); }, el:_tutStudioPages, go:function(){ _tutView('advanced'); studioShow('aux'); }},
   {t:'Any kit', x:'Even the same kit as the main one.', el:'#pp-kit'},
   {t:'Mute', x:'In Mix › Mixer, M mutes Aux and S solos it. Aux on the transport switches the part on or off.', el:'#mix-tab-channels [data-mixmute="auxperc"]', go:function(){ _tutTab('mix'); setMixMode('mixer'); MIXUI.mode='level'; MIXUI.open=''; buildMixChannelsInto(document.getElementById('mix-tab-channels')); }}
  ]},
@@ -42459,7 +42498,8 @@ var TUT_LIST = [
  ]},
  {id:'tempo', name:'Timing & tempo', steps:[
   {t:'Tempo', x:'Drag, tap four times, or tap once for a slider.', el:'#ft-bpm-wrap', go:function(){ _tutSheet(false); }},
-  {t:'Arp rate', x:'Shows while Arp is on. Tap to cycle; drag up or down to fine-tune.', el:'#ft-rate-val'},
+  {t:'Arp rate', x:function(){ return _tutArpOn() ? 'How fast the arp runs. Tap to step through the rates; drag up or down to fine-tune.' : 'Switch Arp on and its rate shows beside the switch: tap it to step through the rates, drag up or down to fine-tune.'; },
+   el:function(){ return _tutArpOn() ? document.getElementById('ft-rate-val') : document.getElementById('ft-arp-btn'); }},
   {t:'Swing', x:'In the tempo pop-up, for every part at once.', el:'#ft-bpm-wrap'},
   {t:'Snap', x:'How strictly the song’s next chord and the arp restart wait for the beat. Chords you play by hand are never held back.', el:'#ft-snap-btn', go:function(){ _tutSheet(true); }}
  ]}
@@ -42509,11 +42549,23 @@ function runTutorial(id){
  var ring=document.createElement('div'); ring.className='tour-ring';
  wrap.appendChild(card); document.body.appendChild(dim); document.body.appendChild(ring); document.body.appendChild(wrap);
  document.body.classList.add('tour-open');
+ // Live folds its tabs and parts row away once the page scrolls down; a step's own scrollIntoView did that, and every
+ // later step that lit a tab or the parts found it gone and was skipped (Getting around lost three of its five). While
+ // tour-open is on, Live does not fold them (_liveNavSync reads it).
+ try{ if(window._liveNavSync) window._liveNavSync(); }catch(_){}
  var i=-1, el=null, raf=0, dir=1;
+ var html=document.documentElement;
  function find(st){
   var e = typeof st.el==='function' ? st.el() : document.querySelector(st.el);
+  if(Array.isArray(e)) e=_tutGroup(e);
   if(!e || !e.getBoundingClientRect) return null;
-  studioCardReveal(e);
+  // A phone on its side keeps the tabs (and a song's ‹ Song ›) in a drawer, laid out but hidden while it is shut: the ring
+  // lit an empty patch of page. Open it for a step inside it, and shut it again for the next one that is not.
+  if(html.classList.contains('rail-phone') && typeof railNavToggle==='function'){
+   var inDrawer=!!(e.closest && e.closest('#tab-bar, .ft-song-grp'));
+   if(inDrawer!==html.classList.contains('nav-open')) railNavToggle(inDrawer);
+  }
+  studioCardReveal(e._els ? e._els[0] : e);
   var r=e.getBoundingClientRect();
   return (r.width>0 && r.height>0) ? e : null;
  }
@@ -42527,13 +42579,21 @@ function runTutorial(id){
   if(dim._cp!==cp){ dim._cp=cp; dim.style.clipPath=cp; dim.style.webkitClipPath=cp; }
   ring.style.display=h?'block':'none';
   if(h){ ring.style.left=h.x+'px'; ring.style.top=h.y+'px'; ring.style.width=h.w+'px'; ring.style.height=h.h+'px'; }
-  var ch=card.offsetHeight, top;
+  var ch=card.offsetHeight, cw=card.offsetWidth, top, left=null;
   if(!h) top=(H-ch)/2;
   else if(H-(h.y+h.h)-12 >= ch+8) top=h.y+h.h+10;
   else if(h.y-12 >= ch+8) top=h.y-10-ch;
-  else top=12;
+  else {
+   // No room above or below, which is most steps on a phone on its side: beside it, where there is room, rather than
+   // pinned to the top over the very control the step is about.
+   if(W-(h.x+h.w)-18 >= cw) left=h.x+h.w+10;
+   else if(h.x-18 >= cw) left=h.x-10-cw;
+   top = left==null ? 12 : h.y+h.h/2-ch/2;
+  }
   top=Math.round(Math.max(8,Math.min(H-ch-8,top)));
   if(card._top!==top){ card._top=top; card.style.top=top+'px'; }
+  var lv = left==null ? '' : Math.round(left)+'px';
+  if(card._left!==lv){ card._left=lv; card.style.left=lv; card.style.right=lv?'auto':''; card.style.margin=lv?'0':''; }
  }
  function dots(){ return '<div class="tour-dots" aria-hidden="true">'+STEPS.map(function(_,k){ return '<span class="tour-dot'+(k===i?' on':(k<i?' done':''))+'"></span>'; }).join('')+'</div>'; }
  function show(k){
@@ -42550,7 +42610,7 @@ function runTutorial(id){
   var s=STEPS[i];
   try{ el.scrollIntoView({block:'center', behavior:'smooth'}); }catch(_){}
   card.innerHTML='<div class="tour-card-head">'+dots()+'<button class="tour-x" aria-label="Close the tutorial">✕</button></div>'
-   +'<div class="tour-title">'+s.t+'</div><div class="tour-text">'+s.x+'</div>'
+   +'<div class="tour-title">'+s.t+'</div><div class="tour-text">'+(typeof s.x==='function'?s.x():s.x)+'</div>'
    +'<div class="tour-foot">'+(i>0?'<button class="tour-btn" data-b="back">Back</button>':'')
    +'<button class="tour-btn go" data-b="next">'+(i===STEPS.length-1?'Done':'Next')+'</button></div>';
   bind();
@@ -42582,6 +42642,7 @@ function runTutorial(id){
  function close(){
   cancelAnimationFrame(raf); document.removeEventListener('keydown', esc, true);
   dim.remove(); ring.remove(); wrap.remove(); document.body.classList.remove('tour-open');
+  if(html.classList.contains('nav-open') && typeof railNavToggle==='function') railNavToggle(false);
   _tutClose=null;
   if(typeof buildUnlockChoices==='function') try{ buildUnlockChoices(); }catch(_){}
  }
@@ -74973,6 +75034,9 @@ function _ftMoreOutsideClick(e){
   function eligible(){
     var b = document.body;
     if(!b.classList.contains('mode-basic')) return false;
+    // A tutorial or the walkthrough scrolls Live to what it lights, and folding the bars then took away the tabs and parts
+    // its next steps light.
+    if(b.classList.contains('tour-open')) return false;
     var pg = document.querySelector('.tab-page.active');
     if(!pg || pg.id !== 'page-perform') return false;
     var top = document.getElementById('top-stack');
