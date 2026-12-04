@@ -65,7 +65,23 @@ const root = path.resolve(__dirname, web ? '../../dist-web/play' : '../../dist')
    assert(!m.pageOverflow,`horizontal overflow at ${width}x${height}`);
    if(width>=1000) { assert.equal(m.lanes.length,2,`lanes at ${width}x${height}`); assert(m.lanes.every(l=>l.w>=340),`lane squeezed at ${width}x${height}: ${m.lanes.map(l=>Math.round(l.w))}`); }
   }
+  // The windowed Mac app runs the web view under its title bar, so env(safe-area-inset-top) is the bar's height (about 41 pt; 0 full
+  // screen). The rail's fixed offsets ignored it: Play covered the MORE tab and the page began under the bar. --sat is that inset,
+  // set here by hand because a browser has no title bar. Nothing may sit under the bar and the rail's rows may not overlap.
+  await page.addStyleTag({content:':root{--sat:41px !important}'});
+  for(const [width,height] of [[1100,700],[1430,835],[1000,700]]) {
+   await page.setViewportSize({width,height}); await page.evaluate(()=>window.dispatchEvent(new Event('resize'))); await page.waitForTimeout(150);
+   const r=await page.evaluate(()=>{ const bx=e=>{const b=e.getBoundingClientRect();return {top:b.top,bottom:b.bottom}};
+    return {desk:document.documentElement.classList.contains('rail-desk'), more:bx(document.querySelector('.tab-bar .tab-more')), play:bx(document.querySelector('#ft-playstop-btn')),
+     lanes:[...document.querySelectorAll('.mac-live-lane')].map(e=>e.getBoundingClientRect().top)}; });
+   assert(r.desk,`rail-desk at ${width}x${height} with a 41 px inset`);
+   assert(r.play.top>=r.more.bottom-1,`Play (${r.play.top}) covers MORE (${r.more.bottom}) at ${width}x${height}`);
+   assert(r.lanes.every(t=>t>=41),`Live starts under the title bar at ${width}x${height}: ${r.lanes}`);
+  }
+  await page.setViewportSize({width:1100,height:660}); await page.evaluate(()=>window.dispatchEvent(new Event('resize'))); await page.waitForTimeout(150);
+  assert(!(await page.evaluate(()=>document.documentElement.classList.contains('rail-desk'))),'660 tall minus a 41 px bar is under the rail\'s 640: bottom-bar page');
   await page.setViewportSize({width:1460,height:810});
+  await page.addStyleTag({content:':root{--sat:0px !important}'});
   if(process.env.SCREENSHOT) await page.screenshot({path:process.env.SCREENSHOT});
   const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   await phone.goto(`http://127.0.0.1:${server.address().port}`);
