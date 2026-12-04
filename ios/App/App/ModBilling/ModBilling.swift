@@ -91,7 +91,23 @@ public class ModBilling: CAPPlugin, CAPBridgedPlugin {
 
     private var updatesTask: Task<Void, Never>?
     /// key -> (displayPrice, price as a number), once the store has answered.
-    private var products: [String: (price: String, value: Double)] = [:]
+    ///
+    /// Behind a lock, never touched directly: at launch `load()` starts one refresh while the
+    /// page's first `status()` starts another, and both found this empty and both filled it
+    /// from different threads. A Swift Dictionary written from two threads corrupts its
+    /// storage, and the app died with SIGSEGV in `loadProducts()` 15 to 28 s after launch
+    /// (two Mac crash reports, 2026-11-28, each with two threads inside it), which looks
+    /// exactly like "it failed to start, and works on the second try" (the store's answer is
+    /// quick by then and the two refreshes no longer overlap).
+    private var productTable: [String: (price: String, value: Double)] = [:]
+    private let productLock = NSLock()
+    private var productsLoaded: Bool { productLock.withLock { !productTable.isEmpty } }
+    private func setProduct(_ key: String, price: String, value: Double) {
+        productLock.withLock { productTable[key] = (price, value) }
+    }
+    private func productsSnapshot() -> [String: (price: String, value: Double)] {
+        productLock.withLock { productTable }
+    }
 
     /// Same proof ModEngine and ModMidi print: a CAPBridgedPlugin declared in
     /// the app target is not discovered on its own (see ModRiffViewController),
@@ -142,7 +158,7 @@ public class ModBilling: CAPPlugin, CAPBridgedPlugin {
             kept.remove(key)
         }
         ModBilling.cachedOwned = ModBilling.allKeys.filter { kept.contains($0) }
-        if products.isEmpty { await loadProducts() }
+        if !productsLoaded { await loadProducts() }
         return ModBilling.cachedOwned
     }
 
@@ -150,7 +166,7 @@ public class ModBilling: CAPPlugin, CAPBridgedPlugin {
         guard let list = try? await Product.products(for: Array(ModBilling.productID.values)) else { return }
         for p in list {
             if let key = ModBilling.keyForProductID[p.id] {
-                products[key] = (p.displayPrice, NSDecimalNumber(decimal: p.price).doubleValue)
+                setProduct(key, price: p.displayPrice, value: NSDecimalNumber(decimal: p.price).doubleValue)
             }
         }
     }
@@ -158,7 +174,7 @@ public class ModBilling: CAPPlugin, CAPBridgedPlugin {
     private func payload(extra: [String: Any] = [:]) -> [String: Any] {
         var out: [String: Any] = ["owned": ModBilling.cachedOwned]
         var prices = [String: Any]()
-        for (k, v) in products { prices[k] = ["price": v.price, "value": v.value] }
+        for (k, v) in productsSnapshot() { prices[k] = ["price": v.price, "value": v.value] }
         out["products"] = prices
         for (k, v) in extra { out[k] = v }
         return out
@@ -198,7 +214,7 @@ public class ModBilling: CAPPlugin, CAPBridgedPlugin {
                     call.resolve(self.payload(extra: ["error": "unavailable"]))
                     return
                 }
-                self.products[key] = (product.displayPrice, NSDecimalNumber(decimal: product.price).doubleValue)
+                self.setProduct(key, price: product.displayPrice, value: NSDecimalNumber(decimal: product.price).doubleValue)
                 switch try await product.purchase() {
                 case .success(let verification):
                     if case .verified(let transaction) = verification {

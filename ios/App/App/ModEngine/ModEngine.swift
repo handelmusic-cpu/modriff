@@ -456,6 +456,61 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
     private var restarts = 0
     private var interruptions = 0
 
+    // The engine looks after itself. Every restart above is a reaction to a notification
+    // (interruption, route change, configuration change, return from the background), and a
+    // notification that never comes, or comes while the session still refuses, left the engine
+    // stopped with nothing to try again: silence until the app was relaunched, which is what a
+    // first start that "needs a restart" sounds like. This looks at the engine itself once a
+    // second instead, and asks two things: is it running, and is it rendering. A stopped one is
+    // started; one that says it runs but has rendered no frames for three seconds is stopped
+    // and started again. It stands down whenever the app is deliberately quiet (left, inactive
+    // or interrupted), because starting then is exactly what iOS refuses and what tryRestart
+    // already waits out.
+    private var watchdog: DispatchSourceTimer?
+    private var wdFrames: Int64 = -1
+    private var wdStill = 0
+    private var wdNextTry = Date.distantPast
+
+    private func startWatchdog() {
+        watchdog?.cancel()
+        wdFrames = -1; wdStill = 0; wdNextTry = .distantPast
+        let t = DispatchSource.makeTimerSource(queue: fadeQueue)
+        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.setEventHandler { [weak self] in self?.watchdogTick() }
+        watchdog = t
+        t.resume()
+    }
+
+    private func stopWatchdog() {
+        watchdog?.cancel()
+        watchdog = nil
+    }
+
+    private func watchdogTick() {
+        func standDown() { wdFrames = -1; wdStill = 0 }
+        guard started, let engine = engine, !leftApp, !interrupted, !bgActive else { return standDown() }
+        #if !targetEnvironment(macCatalyst)
+        if sceneInactive { return standDown() }
+        #endif
+        guard Date() >= wdNextTry else { return }
+        if !engine.isRunning {
+            standDown()
+            wdNextTry = Date().addingTimeInterval(3)
+            lifeNote("watchdog: the engine is stopped, starting it")
+            tryRestart("the watchdog", attempt: 0)
+            return
+        }
+        let frames = renderFrames
+        if frames == wdFrames { wdStill += 1 } else { wdStill = 0; wdFrames = frames }
+        if wdStill >= 3 {
+            standDown()
+            wdNextTry = Date().addingTimeInterval(5)
+            lifeNote("watchdog: the engine runs but has rendered nothing for 3 s, restarting it")
+            engine.stop()
+            tryRestart("the watchdog", attempt: 0)
+        }
+    }
+
     #if DEBUG
     private var linkLogTimer: Timer?
     #endif
@@ -746,6 +801,30 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
         q.asyncAfter(deadline: .now() + 15) { report("back") }
     }
 
+    /// MODRIFF_WATCHDOG_TEST=1: the two things the watchdog exists for, with no notification sent.
+    /// At 4 s the engine is stopped silently (a stop iOS never announced); the log should show
+    /// the watchdog starting it within about 2 s. At 12 s the source is unplugged, so the engine
+    /// runs and renders nothing; the log should show the watchdog's "rendered nothing" line about
+    /// 3 to 4 s later. At 20 s the source is plugged back and the frame count should move again.
+    private func runWatchdogTest() {
+        guard ProcessInfo.processInfo.environment["MODRIFF_WATCHDOG_TEST"] != nil, let engine = engine, let source = source else { return }
+        func report(_ tag: String) {
+            NSLog("[WatchdogTest] %@: running=%@ frames=%lld restarts=%d", tag, engine.isRunning ? "yes" : "no", self.renderFrames, self.restarts)
+        }
+        let q = fadeQueue
+        q.asyncAfter(deadline: .now() + 3.9) { report("before the silent stop") }
+        q.asyncAfter(deadline: .now() + 4) { engine.stop(); report("stopped, no notification") }
+        q.asyncAfter(deadline: .now() + 8) { report("4 s later (the watchdog should have started it)") }
+        q.asyncAfter(deadline: .now() + 12) {
+            engine.disconnectNodeOutput(source); report("source unplugged")
+        }
+        q.asyncAfter(deadline: .now() + 18) { report("6 s later (the watchdog should have restarted it, still silent)") }
+        q.asyncAfter(deadline: .now() + 20) {
+            engine.connect(source, to: engine.mainMixerNode, format: source.outputFormat(forBus: 0)); report("source plugged back")
+        }
+        q.asyncAfter(deadline: .now() + 23) { report("3 s after plugging back (frames should be moving)") }
+    }
+
     /// MODRIFF_BG_SELFTEST=1: the background watch without a page. Leaves the app with
     /// background play on, makes calls for 3 of 7 seconds, comes back, and the report
     /// in the log should say 7 s, calls > 0, ticksWithCalls 3, longestQuietTicks 4, the
@@ -930,9 +1009,11 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
             #endif
             self.started = true
             watchLife(engine)
+            startWatchdog()
             #if DEBUG
             runRecoveryTest()
             runBackgroundSelfTest()
+            runWatchdogTest()
             #endif
 
             call.resolve([
@@ -958,6 +1039,7 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
         outputWatch?.watchDevice(0)
         #endif
         unwatchLife()
+        stopWatchdog()
         bgTimer?.cancel(); bgTimer = nil; bgActive = false
         #if targetEnvironment(macCatalyst)
         leftApp = false
