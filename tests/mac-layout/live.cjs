@@ -30,7 +30,7 @@ const root = path.resolve(__dirname, web ? '../../dist-web/play' : '../../dist')
   let m = await measure();
   assert.equal(m.lanes.length,2); assert(m.board.w > 1460*.9);
   assert(m.lanes[1].x > m.lanes[0].x+m.lanes[0].w);
-  assert(m.lanes.every(l=>l.bottom <= m.transport.y+1));
+  assert(m.lanes.every(l=>!m.transport.h || l.bottom <= m.transport.y+1));   // rail-desk: the transport is in the rail, #perf-bar has no box
   assert(m.pads.every(h=>h===104)); assert(!m.pageOverflow);
   const before=m.styles;
   await page.locator('.lv-slot[data-mod="chords"] .lv-cb').click();      // the widget's sheet (1.9; it was "All chords controls")
@@ -53,7 +53,17 @@ const root = path.resolve(__dirname, web ? '../../dist-web/play' : '../../dist')
   console.log('ok desktop: 2 lanes; band stays put with chord editor open; independent scroll; 8 widgets survive Studio round trip; chord click');
   for(const width of [1000,1280,1920,820]) {
    await page.setViewportSize({width,height:810}); m=await measure(); assert(!m.pageOverflow,`horizontal overflow at ${width}`);
-   if(width>=1000) assert(m.lanes.every(l=>l.bottom<=m.transport.y+1));
+   if(width>=1000) assert(m.lanes.every(l=>!m.transport.h || l.bottom<=m.transport.y+1));
+  }
+  // A windowed (not full-screen) Mac or desktop-browser window is never laid out as the iPhone Duo: 800-1100 x 560-759 matched the Duo's
+  // query, which split the window between Live and Studio and squeezed Live's three columns to a third of it (controls overlapped
+  // and dropped out). It gets rail-desk (1000+ wide, 640+ tall) or the bottom-bar page, and Live keeps two readable lanes.
+  for(const [width,height] of [[1000,700],[1100,600],[1100,700],[900,640],[800,600],[768,600]]) {
+   await page.setViewportSize({width,height}); m=await measure();
+   const cls=await page.evaluate(()=>document.documentElement.className);
+   assert(!/rail-wide/.test(cls) || /rail-desk/.test(cls), `Duo frame at ${width}x${height}: ${cls}`);
+   assert(!m.pageOverflow,`horizontal overflow at ${width}x${height}`);
+   if(width>=1000) { assert.equal(m.lanes.length,2,`lanes at ${width}x${height}`); assert(m.lanes.every(l=>l.w>=340),`lane squeezed at ${width}x${height}: ${m.lanes.map(l=>Math.round(l.w))}`); }
   }
   await page.setViewportSize({width:1460,height:810});
   if(process.env.SCREENSHOT) await page.screenshot({path:process.env.SCREENSHOT});
