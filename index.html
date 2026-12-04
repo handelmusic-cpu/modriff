@@ -51,7 +51,11 @@ try{
   // to them. rail-desk keeps Live whole there (its own two lanes), where the Duo puts the part's Studio page beside it.
   // 640 tall and over: the rail holds the tabs, the transport and the parts, which need about 620 px (and at 520 and under
   // the CSS folds the bottom rows for a phone on its side, which fought this frame).
-  var desk = big && (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) >= 640, was = c.contains('rail-wide');
+  // The rail needs 640 px under the title bar: the web view's height includes the bar in the windowed Mac app, so take its inset off.
+  var sat = 0;
+  try{ var pr = document.createElement('div'); pr.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat,env(safe-area-inset-top,0px))';
+   document.documentElement.appendChild(pr); sat = pr.offsetHeight || 0; pr.remove(); }catch(e){}
+  var desk = big && (window.innerWidth || 0) > (window.innerHeight || 0) && (window.innerHeight || 0) - sat >= 640, was = c.contains('rail-wide');
   c.toggle('rail-wide', duo || desk); c.toggle('rail-desk', desk && !duo);
   // rail-phone: a phone on its side (the CSS's "one rail" block): the tabs and Play down the left, the parts, key and
   // tempo in a drawer beside it, the page to the right edge. The same query as the older phone-on-its-side rules.
@@ -9923,14 +9927,20 @@ body:not(.mode-basic) .ch-xhid { display:none !important; }
    a grid cannot be in two places: with one of those widgets on, that part's page here is the part without its grid.)
    800 to 1100 wide keeps an iPad and a phone on its side out of it. The head script sets html.rail-wide from that query,
    and for a Mac or desktop browser window 1000+ wide and on its side (rail-desk, where Live stays one page). */
-html.rail-wide { --wide:1; --wr:96px; --wt:calc(env(safe-area-inset-top, 0px) + 56px); }
+/* --sat: the top safe-area inset. In the windowed Mac app (Catalyst) the web view runs under the title bar and the inset is its
+   height (about 41 pt); full screen it is 0, and so it is in a browser. The rail's offsets are fixed numbers measured from the
+   window's top (the transport at 258 px under five tabs), and only the tabs added the inset: the tabs moved down, Play stayed
+   put and covered MORE, and the page (--wt was 0) began under the title bar, hiding the Studio part chips. Everything in this
+   block goes through this one variable so a test can set it. */
+:root { --sat:env(safe-area-inset-top, 0px); }
+html.rail-wide { --wide:1; --wr:96px; --wt:calc(var(--sat) + 56px); }
 /* the rail's own ground, full height, so the parts under the tabs sit on it */
 html.rail-wide body::before { content:''; position:fixed; left:0; top:0; bottom:0; width:var(--wr); background:#07080f; border-right:1px solid var(--border2); z-index:517; }
 html.rail-wide body { padding-left:var(--wr); padding-right:env(safe-area-inset-right, 0px); padding-top:calc(var(--wt) + var(--dockh, 0px)); padding-bottom:calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
 html.rail-wide .tab-page { padding-bottom:12px; }
 /* tabs: a column at the top of the rail */
 html.rail-wide .tab-bar { top:0; bottom:auto; left:0; right:auto; width:var(--wr); box-sizing:border-box; display:flex; flex-direction:column; align-items:stretch;
- padding:calc(env(safe-area-inset-top, 0px) + 4px) 4px 0 4px; background:none; border:0; box-shadow:none; z-index:522; }
+ padding:calc(var(--sat) + 4px) 4px 0 4px; background:none; border:0; box-shadow:none; z-index:522; }
 html.rail-wide .tab-bar .tab-btn, html.rail-wide .tab-bar .tab-more { flex:none; width:100%; min-height:52px; box-shadow:none !important; }
 html.rail-wide .tab-bar .tab-led { display:none; }
 /* the parts: a column at the foot of the rail, outside the perf bar's box (it is display:contents here) */
@@ -9941,7 +9951,7 @@ html.rail-wide body .perf-bar .ft-parts { display:flex; position:fixed; left:4px
 html.rail-wide body .perf-bar .ft-parts > .ft-btn.arp, html.rail-wide body .perf-bar .ft-pcol > .ft-btn.arp { width:100%; max-width:none; min-height:44px; flex:none; }
 html.rail-wide body .perf-bar .ft-pcol { display:contents; }
 /* the transport: one row across the top */
-html.rail-wide body .perf-bar .ft-top { position:fixed; top:env(safe-area-inset-top, 0px); left:var(--wr); right:0; width:auto; max-width:none; height:56px; box-sizing:border-box;
+html.rail-wide body .perf-bar .ft-top { position:fixed; top:var(--sat); left:var(--wr); right:0; width:auto; max-width:none; height:56px; box-sizing:border-box;
  padding:0 calc(env(safe-area-inset-right, 0px) + 12px) 0 12px; background:#07080f; border-bottom:1px solid var(--border2); z-index:522; align-items:center;
  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
 /* the desktop footer's 1000 px cap (the Mac Live block) outranks the row above and stopped the bar short of a wide window */
@@ -9951,9 +9961,9 @@ html.rail-wide body .perf-bar .ft-top-r { justify-content:flex-end; padding-left
 html.rail-wide body.rate-by-play .perf-bar .ft-top-r > .ft-rec-ring { margin-left:0; margin-right:0; }
 html.rail-wide body .perf-bar .ft-top-r > .ft-song-grp { margin-left:auto; max-width:none; }
 /* the arp rate chip sits just right of Play: Play is the middle column of the bar */
-html.rail-wide body .perf-bar .ft-pcol > .ft-rate { position:fixed; transform:none; top:calc(env(safe-area-inset-top, 0px) + 6px); height:44px; z-index:523;
+html.rail-wide body .perf-bar .ft-pcol > .ft-rate { position:fixed; transform:none; top:calc(var(--sat) + 6px); height:44px; z-index:523;
  left:calc((100vw + var(--wr) - env(safe-area-inset-right, 0px)) / 2 + 40px); }
-html.rail-wide body .perf-bar #ft-beat-dots { position:fixed; left:var(--wr); right:env(safe-area-inset-right, 0px); top:calc(env(safe-area-inset-top, 0px) + 53px); height:3px; width:auto; margin:0; z-index:523; }
+html.rail-wide body .perf-bar #ft-beat-dots { position:fixed; left:var(--wr); right:env(safe-area-inset-right, 0px); top:calc(var(--sat) + 53px); height:3px; width:auto; margin:0; z-index:523; }
 /* Live: the page, and the Studio page of a part beside it */
 html.rail-wide:not(.rail-desk) body.mode-basic #page-perform.active { position:fixed; top:var(--wt); bottom:0; left:var(--wr); width:calc((100vw - var(--wr)) / 2); }
 html.rail-wide:not(.rail-desk) body.mode-basic:has(#page-perform.active) #page-accomp { display:flex; position:fixed; top:calc(var(--wt) + 52px); bottom:0; right:0; width:calc((100vw - var(--wr)) / 2);
@@ -9972,9 +9982,9 @@ html.rail-wide body:not(.mode-basic) .subnav-dock { position:fixed; top:var(--wt
    rail, and the page starts at the top of the window. Tabs and parts are a little shorter than the Duo's: a mouse
    needs less than a finger, and the rail has to hold all three groups in a 640 px window (the head script keeps
    rail-desk off below that). The arp rate chip is a row of the parts column. */
-html.rail-desk { --wt:0px; }
+html.rail-desk { --wt:var(--sat); }
 html.rail-desk .tab-bar .tab-btn, html.rail-desk .tab-bar .tab-more { min-height:44px; }
-html.rail-desk body .perf-bar .ft-top { top:258px; left:0; right:auto; width:var(--wr); height:auto; padding:6px 6px 0; background:none; border:0;
+html.rail-desk body .perf-bar .ft-top { top:calc(258px + var(--sat)); left:0; right:auto; width:var(--wr); height:auto; padding:6px 6px 0; background:none; border:0;
  display:flex; flex-flow:row wrap; align-items:center; gap:6px 4px; }
 html.rail-desk body .perf-bar :is(.ft-top-l, .ft-top-r) { display:contents; }
 html.rail-desk body .perf-bar .ft-top > *, html.rail-desk body .perf-bar :is(.ft-top-l, .ft-top-r) > * { order:20; flex:none; margin:0; }
@@ -10011,7 +10021,7 @@ html.rail-desk body .perf-bar .ft-song-grp > #ft-song-btn { flex:1 1 0; min-widt
  html.rail-desk .tab-bar .tab-btn, html.rail-desk .tab-bar .tab-more { flex-direction:row; justify-content:flex-start; gap:5px; height:36px; min-height:36px;
   padding-top:0; padding-bottom:0; padding-left:6px; padding-right:4px; }
  html.rail-desk .tab-bar .tab-btn > span, html.rail-desk .tab-bar .tab-more .tm-lbl { letter-spacing:.02em; }
- html.rail-desk body .perf-bar .ft-top { top:190px; gap:5px 4px; padding-top:4px; }
+ html.rail-desk body .perf-bar .ft-top { top:calc(190px + var(--sat)); gap:5px 4px; padding-top:4px; }
  html.rail-desk body .perf-bar #ft-playstop-btn { height:40px; border-radius:20px; }
  html.rail-desk body .perf-bar .ft-rec-ring { width:36px; height:36px; }
  html.rail-desk body .perf-bar .ft-key-cap { min-height:34px; }
@@ -10021,7 +10031,7 @@ html.rail-desk body .perf-bar .ft-song-grp > #ft-song-btn { flex:1 1 0; min-widt
  html.rail-desk body .perf-bar .ft-pcol > .ft-rate .ft-rate-val { min-height:28px; }
 }
 /* the beat strip is a 3 px line down the rail's inner edge */
-html.rail-desk body .perf-bar #ft-beat-dots { left:calc(var(--wr) - 4px); right:auto; top:8px; bottom:8px; width:3px; height:auto; flex-direction:column; }
+html.rail-desk body .perf-bar #ft-beat-dots { left:calc(var(--wr) - 4px); right:auto; top:calc(var(--sat) + 8px); bottom:8px; width:3px; height:auto; flex-direction:column; }
 html.rail-desk body .perf-bar #ft-beat-dots .beat-dot { width:3px; height:auto; flex:1 1 0; }
 
 /* ── A phone on its side: one rail, the page to the right edge (2.8.1 – 2.8.4) ──
@@ -10772,7 +10782,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.9.1</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.9.2</span></div>
  </div>
 </div>
 
@@ -12262,7 +12272,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.9.1</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.9.2</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13476,7 +13486,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.9.1';
+const MODRIFF_VERSION = '2.8.9.2';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
