@@ -84,6 +84,16 @@ function serve() {
     playMelNote(72, .8, true); out.autoAfter = { glide: notes().slice(-1)[0].glideFrom, eff: _melMonoEff() };
     releaseMelNote(72);
 
+    // Auto, legato: a key that goes down well after the one still held (a computer or MIDI keyboard played
+    // legato) is the next note of the line, not a chord: it stays mono, slides, and cuts the one before.
+    reset(); playMelNote(60, .8, true); _melDownAt[60] = performance.now() - 200; playMelNote(64, .8, true);
+    out.legato = { ep: _melPolyEp, eff: _melMonoEff(), from: notes().slice(-1)[0].glideFrom, rels: rels().length };
+    releaseMelNote(60); releaseMelNote(64);
+    // ...and struck together (within MEL_CHORD_MS), a chord as before.
+    reset(); playMelNote(60, .8, true); _melDownAt[60] = performance.now() - 40; playMelNote(64, .8, true);
+    out.struck = { ep: _melPolyEp, from: notes().slice(-1)[0].glideFrom, rels: rels().length };
+    releaseMelNote(64); releaseMelNote(60);
+
     // The slide scales with the leap: the glide time is an octave's worth.
     melGlideTime = 0.3;
     out.scale = [1, 7, 12, 24, 36].map(n => +melGlideFor(n).toFixed(4));
@@ -159,6 +169,10 @@ function serve() {
     'Auto: single notes are mono and slide; a second key down makes it poly with nobody cut and no slide', JSON.stringify(r.auto));
   ok(r.autoEnd.epMid === true && r.autoEnd.ep === false && r.autoEnd.monoEff === true && r.autoEnd.soundingFrom === 67 && r.autoAfter.glide === 67 && r.autoAfter.eff === true,
     'Auto: back to mono when every finger is up, and the next note slides from the last of the chord to leave', JSON.stringify([r.autoEnd, r.autoAfter]));
+  ok(r.legato.ep === false && r.legato.eff === true && r.legato.from === 60 && r.legato.rels === 1,
+    'Auto: a key that comes 200 ms after the held one is legato: mono, it slides, and the held note is cut', JSON.stringify(r.legato));
+  ok(r.struck.ep === true && r.struck.from == null && r.struck.rels === 0,
+    'Auto: two keys 40 ms apart are still a chord: poly, no slide, nobody cut', JSON.stringify(r.struck));
   ok(r.scale[0] < r.scale[1] && r.scale[1] < r.scale[2] && r.scale[2] < r.scale[3] && r.scale[3] === r.scale[4] && Math.abs(r.scale[2] - 0.3) < 1e-4 && r.scaleDown === r.scale[2],
     'the slide is longer for a bigger leap (an octave takes the Glide time, up or down, and it stops growing past two)', JSON.stringify([r.scale, r.scaleDown]));
   ok(r.glideOff == null, 'Glide off: no slide', String(r.glideOff));
