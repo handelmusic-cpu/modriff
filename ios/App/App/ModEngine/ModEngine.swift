@@ -129,6 +129,9 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
     // here until the page reads them. The session is already play-and-record
     // (AppDelegate), so opening it changes nothing for the output engine.
     private var micEngine: AVAudioEngine?
+    #if targetEnvironment(macCatalyst)
+    private var macMic: ModMacMicInput?
+    #endif
     private let micLock = NSLock()
     private var micL: [Float] = []
     private var micR: [Float] = []
@@ -143,6 +146,9 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
     override public func load() {
         NSLog("[ModEngine] plugin registered")
         ModEngine.shared = self
+        #if DEBUG
+        runMicSelfTest()
+        #endif
         #if targetEnvironment(macCatalyst)
         outputWatch = ModMacOutputWatch(queue: fadeQueue) { [weak self] in
             self?.refreshMacOutput()
@@ -1987,37 +1993,98 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
             return
         }
         #endif
+        switch openMicEngine() {
+        case .success(let info): call.resolve(["sampleRate": info.rate, "channels": info.channels])
+        case .failure(let why): call.reject(why.message)
+        }
+    }
+
+    private struct MicFailure: Error { let message: String }
+
+    #if DEBUG
+    /// MODRIFF_MIC_SELFTEST=1: what the sampler's microphone does here, with no page. Logs the permission
+    /// the system reports, then opens the input the way micStart does and counts what arrives for 2 s
+    /// (on a Mac, about 96,000 frames at 48 kHz, and a peak above 0 in a room that is not silent).
+    /// Written to ~/Downloads/mic-selftest.txt as well, because NSLog from Catalyst does not always reach `log stream`.
+    private func runMicSelfTest() {
+        guard ProcessInfo.processInfo.environment["MODRIFF_MIC_SELFTEST"] != nil else { return }
+        // Also written to a file: NSLog from a Mac Catalyst app does not always reach `log stream`.
+        let out = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0].appendingPathComponent("mic-selftest.txt")
+        try? FileManager.default.removeItem(at: out)
+        func note(_ line: String) {
+            NSLog("[MicTest] %@", line)
+            if let h = try? FileHandle(forWritingTo: out) { h.seekToEndOfFile(); h.write((line + "\n").data(using: .utf8)!); try? h.close() }
+            else { try? (line + "\n").write(to: out, atomically: true, encoding: .utf8) }
+        }
+        note("started")
+        fadeQueue.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self = self else { return }
+            let session = AVAudioSession.sharedInstance()
+            note("AVAudioSession.recordPermission raw=\(session.recordPermission.rawValue) (1735552628 granted, 1684369017 denied, 1970168948 undetermined)")
+            note("AVCaptureDevice audio status raw=\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (0 notDetermined, 1 restricted, 2 denied, 3 authorized)")
+            note("session category=\(session.category.rawValue) input channels=\(session.inputNumberOfChannels)")
+            switch self.openMicEngine() {
+            case .failure(let why): note("FAILED: \(why.message)")
+            case .success(let info):
+                note("opened: \(info.rate) Hz, \(info.channels) ch")
+                self.fadeQueue.asyncAfter(deadline: .now() + 2) {
+                    self.micLock.lock(); let n = self.micL.count; var peak: Float = 0
+                    for v in self.micL { peak = max(peak, abs(v)) }
+                    self.micLock.unlock()
+                    note("after 2 s: \(n) frames, peak \(peak)")
+                    self.stopMic()
+                }
+            }
+        }
+    }
+    #endif
+
+    /// Opens the input and starts collecting. Separate from the plugin call so a debug build can run it
+    /// without a page and print what it found (MODRIFF_MIC_SELFTEST).
+    private func openMicEngine() -> Result<(rate: Double, channels: Int), MicFailure> {
         stopMic()
+        #if targetEnvironment(macCatalyst)
+        // Not AVAudioEngine's input: on Catalyst it has no hardware behind it (see ModMacMicInput).
+        let mic = ModMacMicInput()
+        micLock.lock(); micL.removeAll(keepingCapacity: true); micR.removeAll(keepingCapacity: true); micLock.unlock()
+        if let why = mic.start(onFrames: { [weak self] l, r, n in self?.micAppend(l, r, n) }) {
+            return .failure(MicFailure(message: why))
+        }
+        micLock.lock(); micRate = mic.sampleRate; micLock.unlock()
+        macMic = mic
+        return .success((mic.sampleRate, mic.channels))
+        #else
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
-            call.reject("no microphone input")
-            return
+            return .failure(MicFailure(message: "no microphone input"))
         }
         micLock.lock(); micL.removeAll(keepingCapacity: true); micR.removeAll(keepingCapacity: true); micRate = format.sampleRate; micLock.unlock()
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self = self, let ch = buffer.floatChannelData else { return }
-            let n = Int(buffer.frameLength)
-            let left = ch[0]
-            let right = buffer.format.channelCount > 1 ? ch[1] : ch[0]
-            self.micLock.lock()
-            if self.micL.count < ModEngine.micMaxFrames {
-                self.micL.append(contentsOf: UnsafeBufferPointer(start: left, count: n))
-                self.micR.append(contentsOf: UnsafeBufferPointer(start: right, count: n))
-            }
-            self.micLock.unlock()
+            self.micAppend(ch[0], buffer.format.channelCount > 1 ? ch[1] : ch[0], Int(buffer.frameLength))
         }
         do {
             engine.prepare()
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
-            call.reject("microphone engine: \(error.localizedDescription)")
-            return
+            return .failure(MicFailure(message: "microphone engine: \(error.localizedDescription)"))
         }
         micEngine = engine
-        call.resolve(["sampleRate": format.sampleRate, "channels": Int(format.channelCount)])
+        return .success((format.sampleRate, Int(format.channelCount)))
+        #endif
+    }
+
+    /// Both ways of listening (the engine's tap on a phone, the Core Audio input on a Mac) end here.
+    private func micAppend(_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, _ n: Int) {
+        micLock.lock()
+        if micL.count < ModEngine.micMaxFrames {
+            micL.append(contentsOf: UnsafeBufferPointer(start: left, count: n))
+            micR.append(contentsOf: UnsafeBufferPointer(start: right, count: n))
+        }
+        micLock.unlock()
     }
 
     /// The samples gathered since the last read: left then right, float32, base64.
@@ -2040,6 +2107,10 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func stopMic() {
+        #if targetEnvironment(macCatalyst)
+        macMic?.stop()
+        macMic = nil
+        #endif
         guard let engine = micEngine else { return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
