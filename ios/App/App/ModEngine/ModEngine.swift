@@ -50,6 +50,7 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setBuffer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBackgroundPlay", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "meters", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "synthLoad", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "captureStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "captureRead", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "captureStop", returnType: CAPPluginReturnPromise),
@@ -1553,6 +1554,15 @@ public class ModEngine: CAPPlugin, CAPBridgedPlugin {
             return
         }
         call.resolve(["queued": host.post(msg) ? 1 : 0, "sent": 1])
+    }
+
+    /// What each part's mõdSynth has cost the audio thread: seconds spent rendering it and the frames the
+    /// engine has made, both counted from the start. The page's load governor takes two readings apart, so
+    /// it measures the engine that is heard rather than the silent worklet standing in for it on WebKit's thread.
+    @objc func synthLoad(_ call: CAPPluginCall) {
+        guard let host = host else { call.reject("engine not started"); return }
+        call.resolve(["seconds": (0..<8).map { host.renderSeconds(forPart: Int32($0)) },
+                      "frames": Double(host.framesRendered), "sampleRate": host.sampleRate])
     }
 
     /// Each part's RMS since the last call (the loudest block, then reset), for

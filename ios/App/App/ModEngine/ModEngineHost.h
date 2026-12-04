@@ -257,6 +257,10 @@ typedef void (*ModLinkAudioHook)(void * _Nullable context, ModLinkIO * _Nonnull 
 /// reset. Any thread. The page's mixer meters poll it.
 - (float)meterForPart:(int)part;
 
+/// Seconds a part's Processor has spent rendering on the audio thread since the host was built. Never reset:
+/// the page's load governor takes the difference between two readings, so any number of callers can read it.
+- (double)renderSecondsForPart:(int)part;
+
 /// Capture for the recorder (v5 step N5). The page's Bounce taps Web Audio
 /// nodes, and a native part is in none of them, so the host copies its own
 /// output into rings the page drains. `mask` says which: bit 0 is the master

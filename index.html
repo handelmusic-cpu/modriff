@@ -14592,7 +14592,7 @@ function modNativePlugin(){
    MODNAT.plugin = { start:call('start'), stop:call('stop'),
                      ensurePart:call('ensurePart'), post:call('post'), stats:call('stats'), setBuffer:call('setBuffer'),
                      setBackgroundPlay:call('setBackgroundPlay'),
-                     meters:call('meters'), shareFile:call('shareFile'),
+                     meters:call('meters'), synthLoad:call('synthLoad'), shareFile:call('shareFile'),
                      fileAppend:call('fileAppend'), shareFiles:call('shareFiles'),
                      fileDelete:call('fileDelete'), wavFinish:call('wavFinish'), pcmAdd:call('pcmAdd'), pcmAddFile:call('pcmAddFile'),
                      captureStart:call('captureStart'), captureRead:call('captureRead'),
@@ -14952,6 +14952,37 @@ function _modNativeMasterSync(force){
   MODNAT.master[k]=v;
   _modNativePost('chord', {t:'master', i:i, v:v});
  }
+}
+
+// What each part's mõdSynth costs the host's audio thread, for the load governor (msxGovern). In the app the
+// worklet a part was built with goes on receiving every message but is unplugged, and the governor used to
+// add up those worklets' loads: work on WebKit's thread that nobody hears, which capped the engine that is
+// heard (down to 6 notes, then 4) for a reason that had nothing to do with it. The host counts the seconds
+// each part's Processor spends rendering; two readings a sweep apart give its share of real time.
+// var: msxGovern reads it from far below (CLAUDE.md, temporal dead zone).
+var MODNAT_LOAD = { prev:null, load:{}, ok:null };   // ok: false once a binary from before synthLoad refuses it
+function _modNativeLoadPoll(){
+ var p=modNativePlugin();
+ if(!p || typeof p.synthLoad!=='function' || !Object.keys(MODNAT.attached).length) return;
+ p.synthLoad().then(function(r){
+  MODNAT_LOAD.ok=true;
+  var prev=MODNAT_LOAD.prev; MODNAT_LOAD.prev=r;
+  if(!prev || !r || !r.seconds || !(r.sampleRate>0)) return;
+  var secs=(r.frames-prev.frames)/r.sampleRate;
+  if(!(secs>0)) return;
+  Object.keys(MODNAT.PART).forEach(function(part){
+   var i=MODNAT.PART[part];
+   MODNAT_LOAD.load[part]=Math.max(0, ((+r.seconds[i]||0)-(+prev.seconds[i]||0))/secs);
+  });
+ }, function(){ MODNAT_LOAD.ok=false; });   // a binary from before synthLoad: the worklets' loads stand, as they always did
+}
+// The load a part is governed by: the host's measure of it when the host plays it, else its worklet's. Until
+// the host's first two readings are in it counts nothing, not the worklet's: one sweep of the stand-in's load
+// was enough to step every part down.
+function _msxPartLoad(part, e){
+ var at=MODNAT.attached[part];
+ if(at && at.port && MODNAT_LOAD.ok!==false) return +MODNAT_LOAD.load[part]||0;
+ return (e && e.ready && !e.asleep) ? (+e.load||0) : 0;
 }
 
 function _modNativeAttach(part, eng){
@@ -28414,7 +28445,8 @@ function msxCapMsg(){ var L=MSX_GOV.levels[MSX_GOV.level]; return { t:'cap', uni
 function msxSendCap(e){ try{ if(e && e.node) e.node.port.postMessage(msxCapMsg()); }catch(_){} }
 function msxGovern(){
  var total=0;
- Object.keys(MSX.eng).forEach(function(part){ var e=MSX.eng[part]; if(e && e.ready && !e.asleep) total+=(+e.load||0); });
+ try{ _modNativeLoadPoll(); }catch(_){}   // answers by the next sweep
+ Object.keys(MSX.eng).forEach(function(part){ total+=_msxPartLoad(part, MSX.eng[part]); });
  MSX_GOV.total=total;
  var was=MSX_GOV.level;
  if(total > MSX_GOV.hi && MSX_GOV.level < MSX_GOV.levels.length-1){ MSX_GOV.level++; MSX_GOV.quiet=0; }
@@ -28443,7 +28475,8 @@ function msxGovNote(){
  el.textContent='Saving processing to keep playback smooth — unison '+L.uni+'×, up to '+L.poly+' notes per part.';
 }
 window.msxGovState = function(){ return { level:MSX_GOV.level, total:MSX_GOV.total,
-  loads:Object.keys(MSX.eng).reduce(function(o,k){ var e=MSX.eng[k]; o[k]=e?{load:+(e.load||0).toFixed(3), asleep:!!e.asleep}:null; return o; },{}) }; };
+  loads:Object.keys(MSX.eng).reduce(function(o,k){ var e=MSX.eng[k]; o[k]=e?{load:+(e.load||0).toFixed(3), asleep:!!e.asleep,
+   governed:+_msxPartLoad(k,e).toFixed(3), native:!!(MODNAT.attached[k]&&MODNAT.attached[k].port&&MODNAT_LOAD.ok!==false)}:null; return o; },{}) }; };
 function msxSleepSweep(){
  msxGovern();
  var ctx=getCtx(), any=false;
