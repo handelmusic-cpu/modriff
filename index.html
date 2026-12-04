@@ -10782,7 +10782,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    <button class="unlock-btn" onclick="unlockAudio('roll')">Random</button>
   </div>
   <div class="unlock-note" id="unlock-note"></div>
-  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.9.2</span></div>
+  <div class="unlock-by">by Ben Handel <span class="unlock-ver" id="unlock-ver" hidden>v2.8.9.3</span></div>
  </div>
 </div>
 
@@ -12272,7 +12272,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
    </div>
    <div class="ss-body" id="ss-about-body">
     <button type="button" class="tut-item tut-entry" onclick="openTutorials()" title="Short tutorials, one topic each">Tutorials<span class="tut-mark">›</span></button>
-    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.9.2</span> <span class="ft-ver" id="ft-build" hidden></span></div>
+    <div class="row about-row">mõdRïff <span class="ft-ver" id="ft-ver" title="mõdRïff internal version">v2.8.9.3</span> <span class="ft-ver" id="ft-build" hidden></span></div>
     <div class="row about-row">Built by Ben Handel</div>
     <div class="row about-row">Credits <button class="tb" type="button" id="credits-btn" aria-expanded="false" aria-controls="credits-list" onclick="creditsToggle()">Show</button>
      <span class="ss-note">sounds and fonts, who made them and under what licence</span></div>
@@ -13486,7 +13486,7 @@ html[data-way=mono] body .pp-btn.pp-key { --pc:var(--part-ink); }
 
 // The internal release label is also used by the build stamp and service
 // worker update notices. The native App Store version comes from the bundle.
-const MODRIFF_VERSION = '2.8.9.2';
+const MODRIFF_VERSION = '2.8.9.3';
 {
  const splashVersion = document.getElementById('unlock-ver');
  if(window.__modMarketingVersion){
@@ -14592,7 +14592,7 @@ function modNativePlugin(){
    MODNAT.plugin = { start:call('start'), stop:call('stop'),
                      ensurePart:call('ensurePart'), post:call('post'), stats:call('stats'), setBuffer:call('setBuffer'),
                      setBackgroundPlay:call('setBackgroundPlay'),
-                     meters:call('meters'), shareFile:call('shareFile'),
+                     meters:call('meters'), synthLoad:call('synthLoad'), shareFile:call('shareFile'),
                      fileAppend:call('fileAppend'), shareFiles:call('shareFiles'),
                      fileDelete:call('fileDelete'), wavFinish:call('wavFinish'), pcmAdd:call('pcmAdd'), pcmAddFile:call('pcmAddFile'),
                      captureStart:call('captureStart'), captureRead:call('captureRead'),
@@ -14952,6 +14952,37 @@ function _modNativeMasterSync(force){
   MODNAT.master[k]=v;
   _modNativePost('chord', {t:'master', i:i, v:v});
  }
+}
+
+// What each part's mõdSynth costs the host's audio thread, for the load governor (msxGovern). In the app the
+// worklet a part was built with goes on receiving every message but is unplugged, and the governor used to
+// add up those worklets' loads: work on WebKit's thread that nobody hears, which capped the engine that is
+// heard (down to 6 notes, then 4) for a reason that had nothing to do with it. The host counts the seconds
+// each part's Processor spends rendering; two readings a sweep apart give its share of real time.
+// var: msxGovern reads it from far below (CLAUDE.md, temporal dead zone).
+var MODNAT_LOAD = { prev:null, load:{}, ok:null };   // ok: false once a binary from before synthLoad refuses it
+function _modNativeLoadPoll(){
+ var p=modNativePlugin();
+ if(!p || typeof p.synthLoad!=='function' || !Object.keys(MODNAT.attached).length) return;
+ p.synthLoad().then(function(r){
+  MODNAT_LOAD.ok=true;
+  var prev=MODNAT_LOAD.prev; MODNAT_LOAD.prev=r;
+  if(!prev || !r || !r.seconds || !(r.sampleRate>0)) return;
+  var secs=(r.frames-prev.frames)/r.sampleRate;
+  if(!(secs>0)) return;
+  Object.keys(MODNAT.PART).forEach(function(part){
+   var i=MODNAT.PART[part];
+   MODNAT_LOAD.load[part]=Math.max(0, ((+r.seconds[i]||0)-(+prev.seconds[i]||0))/secs);
+  });
+ }, function(){ MODNAT_LOAD.ok=false; });   // a binary from before synthLoad: the worklets' loads stand, as they always did
+}
+// The load a part is governed by: the host's measure of it when the host plays it, else its worklet's. Until
+// the host's first two readings are in it counts nothing, not the worklet's: one sweep of the stand-in's load
+// was enough to step every part down.
+function _msxPartLoad(part, e){
+ var at=MODNAT.attached[part];
+ if(at && at.port && MODNAT_LOAD.ok!==false) return +MODNAT_LOAD.load[part]||0;
+ return (e && e.ready && !e.asleep) ? (+e.load||0) : 0;
 }
 
 function _modNativeAttach(part, eng){
@@ -28414,7 +28445,8 @@ function msxCapMsg(){ var L=MSX_GOV.levels[MSX_GOV.level]; return { t:'cap', uni
 function msxSendCap(e){ try{ if(e && e.node) e.node.port.postMessage(msxCapMsg()); }catch(_){} }
 function msxGovern(){
  var total=0;
- Object.keys(MSX.eng).forEach(function(part){ var e=MSX.eng[part]; if(e && e.ready && !e.asleep) total+=(+e.load||0); });
+ try{ _modNativeLoadPoll(); }catch(_){}   // answers by the next sweep
+ Object.keys(MSX.eng).forEach(function(part){ total+=_msxPartLoad(part, MSX.eng[part]); });
  MSX_GOV.total=total;
  var was=MSX_GOV.level;
  if(total > MSX_GOV.hi && MSX_GOV.level < MSX_GOV.levels.length-1){ MSX_GOV.level++; MSX_GOV.quiet=0; }
@@ -28443,7 +28475,8 @@ function msxGovNote(){
  el.textContent='Saving processing to keep playback smooth — unison '+L.uni+'×, up to '+L.poly+' notes per part.';
 }
 window.msxGovState = function(){ return { level:MSX_GOV.level, total:MSX_GOV.total,
-  loads:Object.keys(MSX.eng).reduce(function(o,k){ var e=MSX.eng[k]; o[k]=e?{load:+(e.load||0).toFixed(3), asleep:!!e.asleep}:null; return o; },{}) }; };
+  loads:Object.keys(MSX.eng).reduce(function(o,k){ var e=MSX.eng[k]; o[k]=e?{load:+(e.load||0).toFixed(3), asleep:!!e.asleep,
+   governed:+_msxPartLoad(k,e).toFixed(3), native:!!(MODNAT.attached[k]&&MODNAT.attached[k].port&&MODNAT_LOAD.ok!==false)}:null; return o; },{}) }; };
 function msxSleepSweep(){
  msxGovern();
  var ctx=getCtx(), any=false;
@@ -31606,6 +31639,13 @@ var MEL_GLIDE_OLD_DEF = 0.12;   // the default until 2.8.6 (_applySettings turns
 var MEL_MAX_VOICES = 8;
 var _melPolyEp = false;        // a chord is being played on a mono voice
 var _melDown = {};             // pitch -> true while its key is physically down
+var _melDownAt = {};           // pitch -> performance.now() when its key went down (read only while _melDown)
+// Auto's chord test: a key that lands while another is down is a chord only if the two went down within this
+// many ms of each other. Played legato on a computer or MIDI keyboard, the next key always goes down before the
+// last comes up, and counting every such overlap as a chord turned the line poly for the whole phrase, so a
+// mõdSynth patch never got its Glide (the Mac, where both keyboards are how a melody is played). Fingers or keys
+// meant together land within a few tens of ms; legato notes, even sixteenths at 150, come 100 ms or more apart.
+var MEL_CHORD_MS = 80;
 var _melOrder = [];            // pitches in the order their voices began, for the voice cap
 // The keys down (oldest first, with how hard and where on the strip), the pitch the
 // mono voice is on and when it last sounded: what a slide starts from.
@@ -31632,6 +31672,11 @@ function _melFingers(){
  var n = 0;
  for(var k in _melDown) if(_melDown[k] && _melLive[k]!=null) n++;
  return n;
+}
+// A key down now, struck together with one already down (MEL_CHORD_MS): a chord, not the next note of a line.
+function _melStruckWith(now){
+ for(var k in _melDown) if(_melDown[k] && _melLive[k]!=null && now - (_melDownAt[k]||0) <= MEL_CHORD_MS) return true;
+ return false;
 }
 function _melSetPolyEp(on){
  if(_melPolyEp===on) return;
@@ -31746,12 +31791,15 @@ function playMelNote(midi,pressure,sustain,modY){
               dur: held ? null : parseFloat(document.getElementById('mel-decay').value),
               y: modY==null ? melModY : modY,
               tune: tuningCentsAt(midi, window.modEngine.now())};
- // A second key while one is down: a chord, so this stretch of playing is poly.
+ // A second key struck with one that is down: a chord, so this stretch of playing is poly. A key that comes
+ // later, with the last still down, is legato and stays mono, so it slides (MEL_CHORD_MS).
  // Hold is left out on purpose — a latched note is still in _melLive after the
  // finger has gone, and counting it would make every note after the first a chord.
- if(melAuto && melMono===true && !_melPolyEp && !_melSliding && _melFingers()>0 && !_melDown[midi]) _melSetPolyEp(true);
+ var downAt = performance.now();
+ if(melAuto && melMono===true && !_melPolyEp && !_melSliding && !_melDown[midi] && _melStruckWith(downAt)) _melSetPolyEp(true);
  if(_melMonoPage()) _melMonoStart(msg, midi, pressure, modY);
  else _melCapVoices(midi);
+ if(!_melDown[midi]) _melDownAt[midi] = downAt;
  _melDown[midi] = true;
  _melLive[midi] = msg.id;
  _melOrder = _melOrder.filter(function(m){ return m!==midi; }); _melOrder.push(midi);

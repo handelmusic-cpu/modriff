@@ -689,6 +689,11 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
   // keeps its own frame counter privately and `at` is measured against it, so
   // the host has to know the same number to turn "in 20 ms" into a frame.
   uint64_t _partFrames[kMaxParts];
+  // Time each part's Processor has spent rendering on the audio thread, in mach ticks, since the host was
+  // built. The page's load governor reads it (synthLoad): it used to sum the worklets' own loads, and in the
+  // app those worklets are silent stand-ins on WebKit's thread, so the cap they set on this engine answered
+  // to work nobody heard. One writer (the render thread); read from any thread.
+  std::atomic<uint64_t> _partTicks[kMaxParts];
   int _maxFrames;
 
   // ── The graph path (graphpool.h): voices the page recorded as Web Audio
@@ -737,6 +742,7 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
     for (int p = 0; p < kMaxParts; p++) {
       _live[p].store(nullptr, std::memory_order_relaxed);
       _partFrames[p] = 0;
+      _partTicks[p].store(0, std::memory_order_relaxed);
       _matrixScratch[p].reserve(kMaxMatrixRows);
     }
     _scratchL.assign((size_t)_maxFrames, 0.0f);
@@ -2069,7 +2075,11 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
     const bool gpart = graphOn && _graphLive[part].load(std::memory_order_acquire);
     if (gpart) { if (touched[part]) _graphTail[part] = kPartTail; else if (_graphTail[part] > 0) _graphTail[part] -= frames; }
     if (!p && !(gpart && _graphTail[part] > 0)) continue;
-    if (p) p->process(_scratchL.data(), _scratchR.data(), frames);
+    if (p) {
+      const uint64_t t0 = mach_absolute_time();
+      p->process(_scratchL.data(), _scratchR.data(), frames);
+      _partTicks[part].fetch_add(mach_absolute_time() - t0, std::memory_order_relaxed);
+    }
     else { std::memset(_scratchL.data(), 0, sizeof(float) * (size_t)frames); std::memset(_scratchR.data(), 0, sizeof(float) * (size_t)frames); }
     // The rack: what fx.js is on the web, after the voices. The matrix's FX
     // destinations (a Space or Drive macro) are read here, from the engine
@@ -2254,6 +2264,11 @@ struct HostSeq : modsynth::DrumPlayer {   // bank, choke groups, begin/edit and 
                       @"meanWaitMs": @(_dStamped ? _dDelaySum / _dStamped : 0.0),
                       @"meanAheadMs": @(_dStamped ? _dRelSum / _dStamped : 0.0),
                       @"callbackMin": @(_cbMin == 0xffffffffu ? 0u : _cbMin), @"callbackMax": @(_cbMax)}};
+}
+
+- (double)renderSecondsForPart:(int)part {
+  if (part < 0 || part >= kMaxParts) return 0.0;
+  return (double)_partTicks[part].load(std::memory_order_relaxed) / _ticksPerSec;
 }
 
 - (float)meterForPart:(int)part {

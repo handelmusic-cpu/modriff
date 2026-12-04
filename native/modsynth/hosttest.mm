@@ -187,6 +187,22 @@ int main() {
       check(std::fabs(raw16 - smooth) > 8.0, "(and without it the bursty run would have been 8+ ms off)", raw16 - smooth);
     }
   }
+  // The load governor's measure (synthLoad): a part's Processor is timed while it renders, and a part with
+  // none has cost nothing. The page used to govern by the silent worklets' loads instead.
+  @autoreleasepool {
+    const double sr = 48000;
+    ModEngineHost* h = [[ModEngineHost alloc] initWithSampleRate:sr maxFrames:4096];
+    [h warmUpPart:0];
+    std::vector<float> L(4096), R(4096);
+    const double s0 = [h renderSecondsForPart:0];
+    const uint64_t f0 = h.framesRendered;
+    for (int k = 0; k < 6; k++) [h post:@{@"t": @"on", @"part": @0, @"note": @(60 + 3 * k), @"vel": @0.8, @"id": @(100 + k)}];
+    for (int b = 0; b < 375; b++) [h renderInto:L.data() right:R.data() frames:128];   // a second of audio
+    const double used = [h renderSecondsForPart:0] - s0, audio = (double)(h.framesRendered - f0) / sr;
+    printf("     part 0, six notes: %.3f ms of render for %.3f s of audio (load %.4f)\n", used * 1000, audio, used / audio);
+    check(used > 0 && used / audio < 1, "a part's render time is counted, as a share of real time", used / audio);
+    check([h renderSecondsForPart:3] == 0, "a part with no Processor has cost nothing", [h renderSecondsForPart:3]);
+  }
   printf("%s\n", fails ? "hosttest FAILED" : "hosttest ok");
   return fails ? 1 : 0;
 }
