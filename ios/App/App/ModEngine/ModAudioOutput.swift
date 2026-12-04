@@ -364,6 +364,96 @@ final class ModMacOutputWatch {
         }
     }
 }
+
+/// The sampler's microphone on the Mac, read straight from the default Core Audio input device.
+///
+/// AVAudioEngine's inputNode is no use here for the reason the output has its own driver above: on Catalyst
+/// it sits on RemoteIO, which has no hardware input, so with the permission granted and a working built-in
+/// microphone the input format came back empty and the sampler said "no microphone input" (and then, since
+/// the web view has no getUserMedia in the app, "this device will not open a microphone"). An IOProc on the
+/// device itself needs only the sandbox's audio-input entitlement and the person's permission.
+final class ModMacMicInput {
+    private var device: AudioDeviceID = 0
+    private var procID: AudioDeviceIOProcID?
+    private let queue = DispatchQueue(label: "modriff.mic.input", qos: .userInteractive)
+    private var left = [Float](repeating: 0, count: 16384)
+    private var right = [Float](repeating: 0, count: 16384)
+    private(set) var sampleRate: Double = 0
+    private(set) var channels = 0
+
+    static func defaultInput() -> AudioDeviceID {
+        var property = ModMacAudioOutput.address(kAudioHardwarePropertyDefaultInputDevice)
+        var id: AudioDeviceID = 0
+        var size = UInt32(MemoryLayout.size(ofValue: id))
+        _ = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &id)
+        return id
+    }
+
+    /// Starts reading. `onFrames` gets left and right (the same block twice for a mono input) on a private
+    /// queue, never the audio thread. Returns nil on success, otherwise what went wrong, in words.
+    func start(onFrames: @escaping (_ left: UnsafePointer<Float>, _ right: UnsafePointer<Float>, _ count: Int) -> Void) -> String? {
+        stop()
+        let id = ModMacMicInput.defaultInput()
+        guard id != 0 else { return "no microphone input" }
+        var format = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var property = ModMacAudioOutput.address(kAudioDevicePropertyStreamFormat, kAudioDevicePropertyScopeInput)
+        let got = AudioObjectGetPropertyData(id, &property, 0, nil, &size, &format)
+        guard got == noErr, format.mSampleRate > 0, format.mChannelsPerFrame > 0 else {
+            return "no microphone input (the default input device reports no format, status \(got))"
+        }
+        guard format.mFormatID == kAudioFormatLinearPCM, format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32 else {
+            return "the microphone's format is not 32-bit float"
+        }
+        device = id
+        sampleRate = format.mSampleRate
+        channels = Int(format.mChannelsPerFrame)
+        let block: AudioDeviceIOBlock = { [weak self] _, inData, _, _, _ in
+            guard let self = self else { return }
+            let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inData))
+            guard list.count > 0 else { return }
+            // One buffer per channel, or one interleaved buffer: both read as "channel c of frame i".
+            let perBuffer = max(1, Int(list[0].mNumberChannels))
+            guard let first = list[0].mData?.assumingMemoryBound(to: Float.self) else { return }
+            let frames = Int(list[0].mDataByteSize) / (MemoryLayout<Float>.size * perBuffer)
+            let second: UnsafeMutablePointer<Float>? = list.count > 1 ? list[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            var done = 0
+            while done < frames {
+                let n = min(frames - done, self.left.count)
+                self.left.withUnsafeMutableBufferPointer { l in
+                    self.right.withUnsafeMutableBufferPointer { r in
+                        for i in 0..<n {
+                            let f = done + i
+                            l[i] = first[f * perBuffer]
+                            if let second = second, perBuffer == 1 { r[i] = second[f] }
+                            else { r[i] = perBuffer > 1 ? first[f * perBuffer + 1] : first[f * perBuffer] }
+                        }
+                        onFrames(UnsafePointer(l.baseAddress!), UnsafePointer(r.baseAddress!), n)
+                    }
+                }
+                done += n
+            }
+        }
+        var created: AudioDeviceIOProcID?
+        let made = AudioDeviceCreateIOProcIDWithBlock(&created, id, queue, block)
+        guard made == noErr, let proc = created else { return "could not open the microphone (create \(made))" }
+        let started = AudioDeviceStart(id, proc)
+        guard started == noErr else {
+            AudioDeviceDestroyIOProcID(id, proc)
+            return "could not start the microphone (start \(started))"
+        }
+        procID = proc
+        return nil
+    }
+
+    func stop() {
+        guard let proc = procID else { return }
+        AudioDeviceStop(device, proc)
+        AudioDeviceDestroyIOProcID(device, proc)
+        procID = nil
+    }
+}
+
 #endif
 
 #if os(iOS) && !targetEnvironment(macCatalyst)
